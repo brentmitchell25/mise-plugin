@@ -4,6 +4,7 @@
 
 - [Local Artifact Cache](#local-artifact-cache)
 - [Cache Inputs](#cache-inputs)
+- [Cache Sandbox (cache.sandbox)](#cache-sandbox-cachesandbox)
 - [Remote Task Cache](#remote-task-cache)
 - [Rust Compiler Action Cache — REMOVED (rust_cache is a no-op)](#rust-compiler-action-cache--removed-rust_cache-is-a-no-op)
 
@@ -38,6 +39,7 @@ cache = { enabled = true }
 | `env` | string[] | `[]` | Ambient env var names folded into the cache key |
 | `command_inputs` | string[] | `[]` | Commands whose text + stdout/stderr hash into the key (2026.7.16+) |
 | `audit` | bool | `false` | Report undeclared reads/writes (strace; Linux only) |
+| `sandbox` | bool | `false` | **2026.11.14.** Refuse undeclared reads/writes, network, and env while the task runs (Landlock; Linux only) — see [Cache Sandbox](#cache-sandbox-cachesandbox) |
 
 **Cache key** = source contents + task config + args + the task's own `env` values + all visible `[vars]` and task `vars` + declared/allowlisted ambient env (`cache.env`, `global_env`) + resolved tools + OS + arch + whether the task runs as `depends_post`, plus the artifact keys of upstream dependencies. Other ambient/`[env]` variables count only when listed in `cache.env`. Source paths are relative to the outermost config root. Cache failures degrade to misses or warnings — never a task failure. Artifacts are checksum-verified on restore. Tasks that list `secrets` **skip the artifact cache** (freshness still applies).
 
@@ -93,6 +95,38 @@ cache = { enabled = true }
 ```
 
 `pass_through_env` is also a per-task field. Use it for tokens: they stay available to the command (even under `deny_env`) without making every token rotation a cache miss.
+
+### Cache Sandbox (`cache.sandbox`)
+
+**2026.11.14, experimental** (docs: `https://mise.jdx.dev/tasks/caching.html#cache-sandbox`). `cache.audit` only *reports* undeclared inputs after the run; `cache.sandbox = true` *refuses* them while the task runs, so a cache key can't miss a file the task actually read. Enforced with Landlock on **Linux**; on macOS and Windows mise warns and runs the task unsandboxed.
+
+```toml
+[tasks.compile]
+run = "cc -o build/app src/main.c"
+sources = ["src/**"]
+outputs = ["build"]
+cache = { enabled = true, sandbox = true }
+
+[task_config]
+cache = { sandbox = true }    # turn it on for every eligible task in the repo
+```
+
+| Access | What the task gets |
+|--------|--------------------|
+| Read | Files matching `sources`, the config files that define the task, outputs of its cached dependencies, mise-installed tools, and system paths (not `/tmp`) |
+| List | File names only, in the task dir and the dir source patterns are matched from |
+| Write | The directories holding its `outputs`, plus a private `TMPDIR` mise creates and removes (shared by all `run` entries) |
+| Env | Essential variables plus the task's `env`, `cache.env`, `task_config.global_env`, and `pass_through_env` |
+| Network | None |
+
+- A blocked read or write fails the task (e.g. `Permission denied`). Grant more with the task's `allow_read` / `allow_write` fields (or `--allow-read` / `--allow-write`). Those **paths** join the cache key, but their **contents** don't — a file that changes the result belongs in `sources`. A trailing `/` means a directory.
+- **Outputs need their own directory.** Outputs that share a directory with sources or the config file fail before the task starts (`cache.sandbox cannot confine writes for output "*.o": … Put the outputs in a directory of their own, or list that directory in allow_write`). mise creates output dirs before the run and removes them again if the task leaves them empty.
+- Tools mise didn't install (e.g. `~/.cargo`) need `allow_read`; so does a task that runs `mise` itself (the binary and everything that command reads).
+- A dependency without an artifact cache has no key — list the files the task reads from it in `sources`.
+- `--task-cache off` does **not** turn the sandbox off. `cache.command_inputs` run with the same read access, but without the output dirs or temp dir.
+- Sandboxed entries have separate keys (a sandbox marker plus the `allow_*` paths); a non-sandboxed entry is never restored for a sandboxed task.
+- File tasks: a `[tasks.<name>]` block that sets `cache` replaces the `#MISE` header's `cache`, except a `sandbox` the header turned on stays on.
+- It doesn't make a task deterministic: the clock, randomness, `/dev`, tools, and system paths stay available.
 
 ### Remote Task Cache
 

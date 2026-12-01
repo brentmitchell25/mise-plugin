@@ -19,7 +19,7 @@
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `run` | `string \| string[] \| ({task: string, args?: string[], env?: object} \| {tasks: string[]} \| string)[]` | — | Command(s) to execute. The only required property. Shorthand task arrays may mix entries: `tasks.ci = [{ task = "lint" }, "echo done"]` (2026.10.7). |
+| `run` | `string \| string[] \| ({task: string, args?: string[], env?: object} \| {tasks: string[]} \| {parallel: string[]} \| string)[]` | — | Command(s) to execute. The only required property. Shorthand task arrays may mix entries: `tasks.ci = [{ task = "lint" }, "echo done"]` (2026.10.7). `{ parallel = [...] }` runs inline scripts concurrently (2026.12.0) — see [Structured run Array](#structured-run-array). |
 | `run_windows` | same as `run` | — | Windows-specific override. **`run_windows = []` skips the task on Windows** (2026.10.18). |
 | `file` | `string` | — | External script path (local, HTTP, or Git URL) |
 | `shell` | `string` | `task_config.shell`, else `sh -o errexit -c` (Unix) / `cmd /c` (Windows) | Interpreter. TOML-tasks only. E.g., `"bash -c"`, `"node -e"`. Since 2026.9.3, *simple* inline commands on Unix (`node build.js`) run **directly without `sh`** unless a `shell` is set explicitly, or the command uses shell syntax, builtins, or sandboxing. |
@@ -46,9 +46,9 @@
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `env` | `table` | — | Task-specific env vars (**NOT passed to depends**). Supports sops/age-encrypted values and `_.file`. |
+| `env` | `table` | — | Task-specific env vars (**NOT passed to depends**). Supports sops/age-encrypted values and `_.file`. Values can read the task's own `vars` (`{{ vars.region }}`, 2026.11.15). |
 | `pass_through_env` | `string[]` | — | **Experimental.** Ambient env vars (wildcards allowed) passed through **without** affecting the cache key (tokens, CI vars). Only matters under env sandboxing (`deny_env`/`deny_all`/`allow_env`) — without it every ambient var passes anyway. |
-| `tools` | `table` | — | Tools to install before running |
+| `tools` | `table` | — | Tools to install before running. `run` can reference them with `{{ tools.jq.path }}` (2026.11.15). |
 | `vars` | `table` | — | Task-local vars that override `[vars]` |
 | `daemons` | `bool \| string \| string[]` | — | **Experimental (2026.9.12+).** Project daemons that must be running and ready before the task body runs. `true` = every daemon in this project's `[daemons]`. See [Tasks That Require Daemons](daemons.md#tasks-that-require-daemons). |
 | `secrets` | `string \| string[]` | — | **Experimental (2026.10.4).** fnox keys (`^[A-Za-z_][A-Za-z0-9_]*$`) granted to **this task only** — never inherited by `depends`, `depends_post`, or `run = [{ task }]` subtasks. Needs top-level `[secrets.fnox]` and `experimental = true`. See [Task-Scoped Secrets](#task-scoped-secrets-experimental). |
@@ -78,7 +78,7 @@
 |-------|------|---------|-------------|
 | `sources` | `string \| string[]` | — | Input files (globs, `{a,b}` braces, `!` exclusions, `@group:name` refs, `!@gitignore` to drop git-ignored untracked files — 2026.11.10, see [Freshness](task-dependencies.md#freshness-with-sourcesoutputs)) |
 | `outputs` | `string \| string[] \| {auto: bool}` | `{auto: true}` (if `sources` set) | Generated files. Supports ordered `!` exclusions. `outputs = []` enables result-only caching. `{ auto = false }` is accepted and means the same as unset (2026.10.8). |
-| `cache` | `{enabled, audit, env, command_inputs}` | `{enabled=false, audit=false, env=[], command_inputs=[]}` | **Experimental.** Task output artifact cache — see [Task Output Caching](task-caching.md#task-output-caching-experimental). |
+| `cache` | `{enabled, audit, sandbox, env, command_inputs}` | `{enabled=false, audit=false, sandbox=false, env=[], command_inputs=[]}` | **Experimental.** Task output artifact cache — see [Task Output Caching](task-caching.md#task-output-caching-experimental). `sandbox = true` (2026.11.14, Linux-enforced) confines a cached task to its declared inputs — see [Cache Sandbox](task-caching.md#cache-sandbox-cachesandbox). |
 | `rust_cache` | `bool \| {enabled?, verify?}` | `false` | 🔴 **Deprecated NO-OP** (removal 2027.8.14); an enabled value prints a migration warning. Use [mbx](task-caching.md#rust-compiler-action-cache--removed-rust_cache-is-a-no-op). |
 | `watch` | `{no_vcs_ignore: bool}` | — | `no_vcs_ignore = true` watches sources excluded by `.gitignore` (2026.8.0+) |
 
@@ -95,7 +95,7 @@
 | `allow_unix` | `string[]` | — | **2026.11.9.** Sockets (or directories of sockets) a task may connect to; implies `deny_unix`. Same platform support |
 | `allow_env` | `string[]` | — | Env var allowlist (wildcards: `NODE_*`) |
 
-These are **flat top-level task fields**, not a nested `sandbox` table. In a `#MISE` header a mistyped `confirm`, `lock`, `deny_*`, or `allow_unix` value is an **error** (other wrong-typed header fields only warn and are ignored), so a typo can't silently drop a prompt, lock, or restriction.
+These are **flat top-level task fields**, not a nested `sandbox` table. In a `#MISE` header a mistyped `confirm`, `lock`, `cache`, `extends`, `deny_*`, or `allow_*` value is an **error** (an allow list turns on its matching deny; 2026.11.14), and so is any `#MISE` line that isn't valid TOML, such as `#MISE deny_net=` with no value — it used to be skipped, so the task ran unrestricted. Other wrong-typed header fields only warn and are ignored.
 
 > 🔴 **`redactions` is NOT a task field.** `[tasks.x] redactions = [...]` is a hard parse error (`unknown field 'redactions'`). It is a **top-level** key only — see [Redactions](task-dependencies.md#redactions-experimental).
 
@@ -119,6 +119,22 @@ run = [
   "echo 'All checks passed!'",       # then run a script
 ]
 ```
+
+**Parallel inline scripts (2026.12.0, stable).** A `{ parallel = [...] }` entry runs several inline scripts at once; the step ends when all of them have finished, and the next entry starts after that:
+
+```toml
+[tasks.check]
+run = [
+  { parallel = ["cargo fmt --check", "cargo clippy"] },
+  { parallel = ["cargo test", "cargo doc"] },
+]
+```
+
+- Each script runs with the task's `dir`, `env`, `tools`, `shell`, `secrets`, and `usage_*` values (and inside its `cache.sandbox`, if set); `jobs` caps how many run at once. Output lines are labeled `[check#1]`, `[check#2]`, …
+- One failing script **stops the others** and fails the task; later `run` entries don't run. With `mise run --continue-on-error` the other scripts **finish**, and the task still fails (verified on 2026.12.0).
+- Task arguments are **not appended** to parallel scripts — declare a `usage` spec and read `${usage_*}` (verified: `mise run check extra` drops `extra`).
+- The task's `sources` check and cache entry cover the parallel scripts. They are not `depends` edges, so `mise tasks deps` doesn't show them. The step table takes no other keys.
+- Use `{ tasks = [...] }` instead when the parallel work is already separate tasks with their own deps, sources, or caching.
 
 ### Structured `depends` with Args/Env
 
@@ -159,6 +175,8 @@ depends = [{ task = "lint:*", optional = true }]
 **`wait_for` matching:** by name alone matches regardless of args/env; with explicit args/env it must match exactly.
 
 Env vars passed to dependencies are scoped to that dependency only.
+
+Templates in a dependency's `args`/`env` (and in a `run` entry's `env`) are rendered **once**, in the task that passes them — the receiving task gets plain text, so a directory name that looks like a template stays literal. `$VAR` references in a `VAR=value` prefix or an entry's `env` are expanded once, in the receiving task (2026.11.15).
 
 ### Task Locks (`lock`)
 
@@ -458,6 +476,7 @@ mise secrets ls [-J] [--no-header]          # KEY, ENV, FILE, SCOPES, TASKS, DES
 | `task.monorepo_exclude_dirs` | string[] | `[]` | `MISE_TASK_MONOREPO_EXCLUDE_DIRS` | Empty ⇒ built-ins (`node_modules`, `target`, `dist`, `build`); any custom value **replaces** them |
 | `task.monorepo_respect_gitignore` | bool | `true` | `MISE_TASK_MONOREPO_RESPECT_GITIGNORE` | Honor `.gitignore` in monorepo discovery |
 | `jobs` | int | `8` | `MISE_JOBS` | Max concurrent task execution |
+| `task.ls_global` | bool | `true` | `MISE_TASK_LS_GLOBAL` | **2026.11.16.** `false` leaves global tasks out of `mise tasks ls` / bare `mise tasks` (prints a count of hidden ones; lists them anyway when the project has none). They still run, complete, and appear in the picker. `--include-global` shows them for one run |
 | `otel.enabled` | bool | `false` | `MISE_OTEL_ENABLED` | **Experimental (2026.9.13).** Export `mise run` traces — see [OpenTelemetry](task-tracing.md#task-tracing-with-opentelemetry-experimental) |
 | `otel.logs` | bool | `false` | `MISE_OTEL_LOGS` | **Experimental.** Also export task stdout/stderr as OTLP log records |
 

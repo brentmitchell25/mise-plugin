@@ -75,7 +75,7 @@ run = "echo 'I also changed directories'"
 
 > ⚠️ **A task used as a `preinstall` hook does NOT auto-install missing tools** — that would defeat the point of running ahead of the install it is preparing. Its commands must already be on PATH. Every other task-backed hook type keeps normal task tool-installation behavior.
 
-> **Task hooks and trust:** a task hook does **not** trust the config for you — an untrusted config, or an untrusted task it runs or depends on, makes the hook fail with a warning (and since 2026.10.19 a hook's `mise run` records no implicit trust). A task hook in **global** config runs in the active project only after that project's config and task dirs are trusted; until then it runs in the global config root. A task that lists `secrets` never runs from a hook. Since 2026.10.13 task hooks run through `mise` even when a tool **shim** triggered them.
+> **Task hooks and trust:** a task hook does **not** trust the config for you — an untrusted config, or an untrusted task it runs or depends on, makes the hook fail with a warning (and since 2026.10.19 a hook's `mise run` records no implicit trust). A task hook in **global** config runs in the active project only after that project's config and task dirs are trusted; until then it runs in the global config root. A task that lists `secrets` never runs from a hook. A plain tool list (`.tool-versions`) loads without trust, but a task hook installs missing tools only from **trusted** config (2026.11.16). Since 2026.10.13 task hooks run through `mise` even when a tool **shim** triggered them.
 
 `script` takes a string or an array of lines; `scripts` takes only an array.
 

@@ -18,6 +18,8 @@ lockfile = true    # true = single root lockfile; false = per-subproject; unset 
 
 Stable since v2026.6.6 — no longer requires `MISE_EXPERIMENTAL=1`. Provides implicit trust for descendants, lazy task loading, and tool/env/vars inheritance from parent configs.
 
+**Each task gets its own project's environment (2026.12.0).** A task from another project (`mise //api:build` run from `//web`) no longer inherits the invoking project's `[env]`, `_.path`, or unsets — its environment comes from its own toolset and config hierarchy, and that subproject's `redactions` apply. A uv venv in your current directory is kept only when the task's directory is inside that uv project.
+
 > `experimental_monorepo_root` is **deprecated and emits a warning**. Removal: **2027.12.0**. Use `monorepo_root`.
 
 **Path syntax:**
@@ -68,7 +70,7 @@ monorepo_respect_gitignore = true
 
 **Nested roots:** the **nearest** `monorepo_root = true` wins (e.g. git worktrees inside the main checkout). Tasks from the enclosing monorepo are not loaded, but the enclosing config remains an ancestor for tools, env vars, and vars.
 
-> `[monorepo].lockfile` rollout: unset keeps per-subproject lockfiles today; **warns in 2026.12.0, defaults to root lockfiles in 2027.6.0**. Pin `lockfile = false` for mixed-version teams. Old subproject lockfiles auto-migrate into the root lockfile (root entries win).
+> `[monorepo].lockfile` rollout: unset keeps per-subproject lockfiles today but **warns since 2026.12.0**; it defaults to root lockfiles in **2027.6.0**. Pin `lockfile = false` for mixed-version teams. Old subproject lockfiles auto-migrate into the root lockfile (root entries win).
 
 ### Workspace Project Graph
 
@@ -128,6 +130,8 @@ task.auto_infer = ["node"]   # no longer needs experimental (2026.10.6)
 Task ID `node:@acme/web#build`, with the monorepo path `//apps/web:build` as an alias. Runs in the package directory through the detected workspace package manager (`pnpm-workspace.yaml` → `packageManager` → lockfile bun/pnpm/yarn/npm → npm) as `<pm> run <script> --`, with raw arg passthrough. An explicit mise task at that path **replaces** the imported one, and both names resolve to it. A `<package>#<task>` entry in `turbo.json` beats a plain `<task>` entry. The Node provider also imports `inputs`, `outputs`, `cache`, and `dependsOn` from matching **`turbo.json`** entries (tracking `turbo.json` as a task-definition source); Turbo expressions mise can't preserve (e.g. `$TURBO_ROOT$`) are left unset. mise never guesses outputs or cacheability from a command string.
 
 A **root** `package.json` with a `name` is a project in the workspace graph for every package manager — npm and Bun too, not only pnpm/Yarn (2026.11.8); its scripts run as `<manager> run <script> --`. With `--affected`, a change to a root lockfile marks **every** Node workspace project affected.
+
+An imported script uses **its package's** `[env]` (including `_.file`), tools, and version files from any directory (2026.12.0) — running it from the root picks up the package's `.nvmrc`; a package with no `mise.toml` uses the nearest config above it. Imported scripts are never rendered as templates: a script whose name, package path, or `turbo.json` patterns/dependencies contain `{{`, `{%`, or `{#` is skipped with a warning.
 
 **Root task defaults** (applied by task name to inferred and explicit workspace tasks):
 ```toml

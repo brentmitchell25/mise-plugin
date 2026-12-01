@@ -30,6 +30,7 @@
 | `mise tasks history [TASK] [-s/--summary] [-J/--json]` | **2026.11.3.** Recent runs per task — see [Task History and Logs](#task-history-and-logs) |
 | `mise tasks log <TASK> [--path]` | **2026.11.3.** Print a task's last output (needs `task.logs`) |
 | `mise tasks --global` / `--no-global` | Filter by config scope (`--no-global` 2026.10.22; `-l/--local` is a deprecated alias — warns from 2027.1.0, removed 2027.7.0) |
+| `mise tasks --include-global` | **2026.11.16.** Show global tasks alongside the project's for one run, even with `task.ls_global = false` |
 | `mise tasks -a` / `--all` | Entire monorepo, including siblings (`-a` since 2026.10.15) |
 | `mise tasks --name-only` | One name per line (fzf-friendly) |
 | `mise tasks --sort <name\|alias\|description\|source>` | Sort order (`--sort-order asc\|desc`) |
@@ -166,7 +167,7 @@ mise run --tag lint '//...:**'      # monorepo
 
 ### Run Tasks at Another Revision (`--at`)
 
-`mise run --at <REV>` (2026.11.2) checks `REV` out into a temporary detached `git worktree`, runs the tasks there with **that revision's** config, tasks, and tools, and removes the worktree afterwards (also on failure, timeout, or Ctrl-C). Uncommitted changes in your checkout are not included. Submodules are initialized; git hooks don't run.
+`mise run --at <REV>` (2026.11.2) checks `REV` out into a temporary detached `git worktree` (under mise's **state** directory, readable only by you — 2026.11.15), runs the tasks there with **that revision's** config, tasks, and tools, and removes the worktree afterwards (also on failure, timeout, or Ctrl-C). Uncommitted changes in your checkout are not included. Config lookup stops at the worktree. Submodules are initialized only when the run directory (or one above it in the repo) is trusted in your checkout — never under paranoid mode; git hooks don't run.
 
 ```bash
 mise run --at main test

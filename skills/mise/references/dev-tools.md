@@ -22,7 +22,7 @@
 
 ### Backends Overview
 
-mise supports **20 backends** plus custom backend plugins (`mise backends ls` on 2026.11.13: aqua, asdf, cargo, conda, core, dotnet, forgejo, gem, github, gitlab, go, http, npm, **packslip**, **pypi**, s3, **spinel**, spm, ubi, vfox — `pipx` is an alias of `pypi`, not listed). The count is unchanged from 2026.9.12 because **pkgx was removed (2026.9.13)** and **spinel was added (2026.10.2, experimental)**. The registry assigns tools to backends by an **acceptance-tier** preference order — prefer the highest tier available for a given tool:
+mise supports **19 backends** plus custom backend plugins (`mise backends ls` on 2026.12.0: aqua, asdf, cargo, conda, core, dotnet, forgejo, gem, github, gitlab, go, http, npm, **packslip**, **pypi**, s3, **spinel**, spm, vfox — `pipx` is an alias of `pypi`, not listed). **ubi was removed in 2026.11.15** and pkgx in 2026.9.13; spinel was added in 2026.10.2 (experimental). The registry assigns tools to backends by an **acceptance-tier** preference order — prefer the highest tier available for a given tool:
 
 | Tier | Backends | When chosen |
 |------|----------|-------------|
@@ -30,7 +30,7 @@ mise supports **20 backends** plus custom backend plugins (`mise backends ls` on
 | **2 — High bar** | **conda** | Lower bar than tier 3 because mise's conda backend needs no separately-installed package manager. |
 | **3 — Very high bar** | **pypi**, **npm**, **gem**, **go**, **cargo**, **dotnet** | Depend on a separately-installed runtime on PATH; silently bind tools to whichever runtime was available at install time. |
 | **Other** | **forgejo**, **http**, **s3**, **spm**, **spinel** | forgejo (Codeberg default); http for direct URLs; s3 for private buckets; spm for Swift; spinel (experimental) compiles a Ruby CLI to a native binary. |
-| **Not accepted for new registry entries** | **vfox**, **asdf**, **ubi** | vfox/asdf rejected for supply-chain reasons; ubi deprecated. |
+| **Not accepted for new registry entries** | **vfox**, **asdf** | Rejected for supply-chain reasons. |
 
 > 🔴 **`pipx:` → `pypi:` (2026.9.7).** `pypi:` is the preferred name for the Python CLI backend. `pipx:` remains **fully supported with no warnings**, and settings accept both `pypi.*` and `pipx.*` spellings. But the two are **distinct tool identities** (`pypi-black` vs `pipx-black` install dirs and lock entries), so switching spelling creates a separate installation. mise preserves explicit `pipx:` names in output and lockfiles.
 
@@ -54,7 +54,6 @@ mise supports **20 backends** plus custom backend plugins (`mise backends ls` on
 | **dotnet** | stable | .NET tools |
 | **spm** | stable | Swift packages |
 | **spinel** | **experimental** | Ruby CLI from a GitHub repo compiled to a native binary by Matz's Spinel compiler (2026.10.2); requires `experimental = true` |
-| **ubi** | **DEPRECATED** (warns; removal 2027.1.0) | Universal Binary Installer — migrate to `github` |
 | **vfox** | stable | **The recommended plugin system**; cross-platform, Windows-supported; default plugin backend on Windows |
 | **asdf** | **legacy** | asdf plugins (no Windows; disabled by default on Windows) |
 | **core** | stable | Built into the binary: bun, deno, elixir, erlang, go, java, node, python, ruby, rust, swift, zig |
@@ -178,7 +177,7 @@ CLI tool-option syntax uses brackets: `mise use "conda:ruff[channel=bioconda]"`,
 | Latest | `"latest"` | Most recent stable |
 | `lts` | `"lts"` | Active LTS release (node): **26** since 2026.10.22 (`lts-lithium`); older lines `lts-iron`, `lts-jod`, `lts-krypton` (24). Pin `node@24` or `lts-krypton` to stay on 24 |
 | `prefix:<P>` | `"prefix:1.19"` | Latest matching prefix (explicit form — needed where a bare `1.20` would be exact, e.g. Go) |
-| `ref:<SHA>` | `"ref:master"` | Compile from git ref (npm git sources and spm too; **not** cargo, python, or erlang) |
+| `ref:<SHA>` | `"ref:master"` | Compile from git ref (npm git sources and spm too; **not** cargo, python, or erlang). `ref:`/`rev:` versions **require trust since 2026.11.15** (they can name any commit, including a fork's pull request) |
 | `path:<PATH>` | `"path:./shfmt"` | Use a custom install dir. Relative paths resolve from the config root. **Requires trust since 2026.10.9** (in `mise.toml`, `.tool-versions`, and idiomatic files); ignored in safe mode. On Windows use TOML literal strings (`{ path = 'C:\tools\node' }` — `"C:\tools"` silently becomes a tab); paths containing `& \| < > ^ %` are rejected |
 | `system` | `"system"` | No mise install — mise adds nothing to PATH, so whatever is already on PATH runs |
 | `sub-<PARTIAL>:<BASE>` | `"sub-2:lts"` | **Numeric subtraction**, not "Nth previous release": resolve BASE, subtract PARTIAL's components, resolve as a prefix. `sub-2:lts` → 26 becomes 24; `sub-0.1:latest` → 3.11 becomes 3.10. |
@@ -220,14 +219,14 @@ Universal options supported by every backend:
 | `prerelease` | bool | Include prereleases — honored by **every backend except core `java`**. With `latest`, the newest installed version **including prereleases** is what runs (`mise x`, PATH, `which`, `where`, `bin-paths`; 2026.11.0) |
 | `platforms` / `platform` | table | Per-`<os>-<arch>` overrides (`platforms.linux-x64.url`); `platform` is an alias |
 
-> **Typed tool options in the JSON schema (2026.10.2).** Editors using `https://mise.jdx.dev/schema/mise.json` now validate and autocomplete options per backend prefix (github, gitlab, forgejo, ubi, http, s3, aqua, cargo, npm, pypi/pipx, gem, go, conda, spm, packslip, spinel, core python/java/rust/dotnet, `platforms.<os>-<arch>`, and `[tasks.*.tools]`) — existing configs with typos may start showing editor errors. Boolean options accept `true`/`false`, `"true"`/`"false"`, or `1`/`0`.
+> **Typed tool options in the JSON schema (2026.10.2).** Editors using `https://mise.jdx.dev/schema/mise.json` now validate and autocomplete options per backend prefix (github, gitlab, forgejo, http, s3, aqua, cargo, npm, pypi/pipx, gem, go, conda, spm, packslip, spinel, core python/java/rust/dotnet, `platforms.<os>-<arch>`, and `[tasks.*.tools]`) — existing configs with typos may start showing editor errors. Boolean options accept `true`/`false`, `"true"`/`"false"`, or `1`/`0`.
 
 > 🔴 **Unknown tool options now FAIL the install (2026.10.14, breaking).** Backends reject options they don't read, including keys under `platforms`:
 > ```text
 > option `asset_pattern` is not used by the cargo backend
 > hint: Remove it, or check the spelling against the backend's documented options
 > ```
-> Checked: cargo, conda, gem, github, gitlab, forgejo, go, http, npm, packslip, pipx/pypi, s3, spinel, spm, ubi. Core tools and `dotnet:` **warn** and still install, suggesting the closest valid option (`hint: Did you mean asset_pattern?`, 2026.11.13). **Not** checked: aqua (other options become recipe variables) and plugins — vfox passes unknown options to the plugin (`ctx.options`), asdf exposes them as `MISE_TOOL_OPTS__<KEY>`. `mise config explain`, `mise lsp`, and `mise install --dry-run` flag typos before install.
+> Checked: cargo, conda, gem, github, gitlab, forgejo, go, http, npm, packslip, pipx/pypi, s3, spinel, spm. Core tools and `dotnet:` **warn** and still install, suggesting the closest valid option (`hint: Did you mean asset_pattern?`, 2026.11.13). **Not** checked: aqua (other options become recipe variables) and plugins — vfox passes unknown options to the plugin (`ctx.options`), asdf exposes them as `MISE_TOOL_OPTS__<KEY>`. `mise config explain`, `mise lsp`, and `mise install --dry-run` flag typos before install.
 
 > 🔴 **Inline options require trust (security, 2026.9.18 / 2026.10.0).** Any tool **key** containing `[` — `"github:cli/cli[api_url=https://ghe.example.com/api/v3]" = "latest"` — makes a `mise.toml` require `mise trust`, and since 2026.10.0 the same applies to `.tool-versions` entries (GHSA-wcqh-j26q-g44x). Inline options can redirect downloads, so they are no longer treated as "safe" config. A tool **table** with any option (`jq = { version = "1.7.1", os = ["macos"] }`) needs trust as well — an untrusted `mise.toml` loads only plain version strings (or arrays of them), `min_version`, and secret-less `[tasks]`.
 
@@ -422,7 +421,7 @@ Look the signer up in the project's release provenance rather than copying it fr
 | `aqua.minisign` | `true` | Verify minisign signatures |
 | `aqua.baked_registry` | `true` | Use built-in (compiled-in) aqua registry |
 | `aqua.registries` | none | Extra registry sources (string[], `MISE_AQUA_REGISTRIES`), loaded before the baked-in registry |
-| `aqua.registry_url` | none | **Deprecated** — warns 2026.12.0, removed 2027.12.0. Use `aqua.registries`. |
+| `aqua.registry_url` | none | **Deprecated** — warns since 2026.12.0 (verified), removed 2027.12.0. Use `aqua.registries`. |
 | `aqua.registry_cache_ttl` | `1w` | Registry source freshness TTL (`0s` = always refresh) |
 | `aqua.cosign_extra_args` | none | Additional cosign arguments (string[]) |
 
@@ -648,13 +647,13 @@ Since **2026.7.18**, installs record the effective `features`/`default-features`
 
 **Git sources (2026.10.4):** `mise use 'npm:git+https://github.com/owner/repo'`, `mise use 'npm:github:owner/repo@v1.2.0'` (also `gitlab:`/`bitbucket:` shorthands). The version is a git ref (`ref:`/`tag:`/`branch:`/`rev:` accepted); `latest` is the default branch.
 
-**Tarball URLs (2026.11.6)** — e.g. a pkg.pr.new preview build. The whole URL is the tool name (an `@343` in its path is not a version); the version is a prefix of the tarball's SHA-256, so `latest` is whatever the URL serves now and `mise outdated`/`mise up` re-fetch and compare the digest:
+**Tarball URLs (2026.11.6)** — e.g. a pkg.pr.new preview build. The whole URL is the tool name (an `@343` in its path is not a version); the version is the tarball's full SHA-256 (a 16-digit prefix before 2026.11.15 — run `mise up` on tools locked with the old form), so `latest` is whatever the URL serves now and `mise outdated`/`mise up` re-fetch and compare the digest:
 ```toml
 [tools."npm:https://pkg.pr.new/owner/repo/@scope/pkg@343"]
 version = "latest"
 allow_exotic_deps = ["@scope/pkg-linux-x64"]   # the tarball's own URL dependencies (aube)
 ```
-HTTPS only; `checksum` isn't supported; `mise.lock` records the version but no dependency graph.
+HTTPS only; `checksum` isn't supported; `mise.lock` records the version but no dependency graph. Tarball or Git URLs on hosts other than github.com, gitlab.com, or bitbucket.org **require trust** (2026.11.15 — git sends your credential helper and `~/.netrc`); so do private registry URLs. URL credentials stay in the install dir's `package.json`/`aube-lock.yaml`, never in `mise.lock`.
 
 **Private registries** are read from the **user** `~/.npmrc` (or `NPM_CONFIG_USERCONFIG`) and `NPM_CONFIG_*` — never from a project `.npmrc`: scoped registries, auth tokens, `ca`/`cafile`, `strict-ssl`, `cert`/`key`, `tokenHelper`. mise warns when a package installs no executables (2026.10.7).
 
@@ -670,6 +669,7 @@ HTTPS only; `checksum` isn't supported; `mise.lock` records the version but no d
 | `allow_exotic_deps` | aube | **2026.9.10+.** Array of package names, or `true` for all — permits git/file/tarball dependencies that aube blocks by default |
 | `aube_args` / `npm_args` / `pnpm_args` / `bun_args` | respective PM | Extra args (`aube_args` is ignored for embedded aube, which installs in-process) |
 | `install_env` | aube_cli, pnpm, Bun, npm | Env during install. **Embedded aube (the default) ignores it with a warning.** |
+| `node` | embedded aube only | **2026.11.15.** Pin the mise-managed Node the tool's executables run on: `"npm:@scope/cli" = { version = "0.86.1", node = "26" }`. Launchers get that Node's absolute path (PATH untouched); each `node` value gets its own install copy, and `mise prune` keeps the bound Node while a tool uses it. An error with any other `npm.package_manager`; **refused in locked mode** (`--locked`, `locked = true`, `tool_config.locked`) because the Node isn't recorded in `mise.lock` |
 
 **Lifecycle-script defaults:** npm passes `--ignore-scripts=true` (dropped when `allow_builds` is used with npm ≥11.16.0); bun runs no dependency scripts unless `bun_args = "--trust"`; aube/pnpm need `allow_builds`.
 
@@ -679,7 +679,7 @@ HTTPS only; `checksum` isn't supported; `mise.lock` records the version but no d
 
 - Only the embedded aube installer verifies; any other `npm.package_manager` installs unchecked.
 - A package that publishes no provenance (or a private registry that serves none) installs as before — **unless `mise.lock` pins a provenance repository** for it, in which case the install fails. A later version published from a **different** repository, or one that stops publishing provenance, also fails.
-- `mise install` (not `mise lock`) records the pin as `provenance = { repository = "github.com/owner/repo" }` on the tool entry, and only into an existing revision-4 `mise.lock` (see [Lockfiles](#lockfiles-miselock)). An already-installed version isn't re-verified — reinstall to check it.
+- `mise install` (not `mise lock`) records the pin as `provenance = { repository = "github.com/owner/repo" }` on the tool entry, and only into an existing revision-4+ `mise.lock` (see [Lockfiles](#lockfiles-miselock)). Revision 5 also keeps the pin in a top-level `[package-pins]` table once the pinned entries are pruned. Pins cover a version the lockfile has no entry for yet (e.g. the target of `mise upgrade`): it must show the same repository (2026.11.15). An already-installed version isn't re-verified — reinstall to check it.
 - Verification fetches Sigstore trust roots; on a network that blocks them, installs of provenance-publishing packages fail until you opt out. `provenance_api_failures_fatal` covers the attestation lookups.
 - The `paranoid` category `provenance` turns verification on even when `npm.provenance = false`, and makes unverifiable installs (non-aube package managers, `checksum`-pinned archives) **fail** instead of going unchecked.
 
@@ -781,11 +781,30 @@ tag_prefix = "v"
 
 > **`pkgx:` was removed in 2026.9.13** — see the note under [Backends Overview](#backends-overview).
 
-#### UBI Backend (Deprecated)
+#### UBI Backend — REMOVED (2026.11.15)
 
-**Options:** `exe`, `rename_exe`, `matching`, `matching_regex`, `provider`, `api_url`, `extract_all` (incompatible with `exe`/`rename_exe`), `bin_path` (only meaningful with `extract_all`), `tag_regex`.
+🔴 The `ubi:` backend was **removed in 2026.11.15** (deprecated since 2026.4.0). Any command that names a `ubi:` tool fails; commands that only read the config (`mise ls`, `mise env`) warn and skip it (verified on 2026.12.0):
 
-> **Migration gotchas:** (1) Neither backend keeps `matching` variants apart — `ubi:o/r[matching=a]` and `[matching=b]` resolve to one tool and only the first installs; give each binary its own `[tool_alias]`. (2) ubi applies substring `matching` only as a *tiebreaker* among assets already matching your OS/arch and skips it when a single asset matches, whereas `github` applies it as a *pre-filter* before autodetection — so you get the named binary or a clear error. (3) ubi lists Git **tags** when a repo has no releases; `github` doesn't. `extract_all` ignores `exe`/`rename_exe`.
+```text
+ERROR ubi:cli/cli: the ubi backend was removed from mise. Use github:cli/cli (gitlab:cli/cli for a GitLab project) instead. See https://mise.jdx.dev/dev-tools/backends/ubi.html for how ubi options map to it
+```
+
+| ubi spec / option | Replacement |
+|-------------------|-------------|
+| `ubi:owner/repo` | `github:owner/repo` |
+| `provider = "gitlab"` | `gitlab:owner/repo` |
+| `ubi:https://…` URL | `http:` with `url` and a version label |
+| `exe` | usually remove it (the archive is extracted and executables found); `filter_bins` to expose only some |
+| `rename_exe` | `rename_exe` — table form when `exe` named another file: `rename_exe = { "gh" = "gh-cli" }` |
+| `matching` / `matching_regex` | same options — but `github` applies them as a **pre-filter** before platform detection (ubi used `matching` only as a tiebreaker), so a value matching no asset for your platform is an error |
+| `api_url` | `api_url` |
+| `extract_all` | remove it — the whole archive is always extracted |
+| `bin_path` | `bin_path` (github strips a single top-level directory unless `bin_path` is set) |
+| `tag_regex` | no equivalent — `version_prefix` keeps tags with a fixed prefix |
+
+**Migration gotchas:** the github/gitlab backends install the **whole archive**, so other executables in it can appear on `PATH`. `matching` variants don't stay apart — `github:o/r[matching=a]` and `[matching=b]` resolve to one tool and only the first installs; give each binary its own `[tool_alias]`. ubi listed Git **tags** when a repo had no releases; `github` lists only releases with assets. Migrate one tool at a time, run `mise exec -- <cmd> --version`, then `mise lock`. Docs: `https://mise.jdx.dev/dev-tools/backends/ubi.html`.
+
+**Registry tools whose `mise.lock` entries still record a `ubi:` backend** (e.g. `gh = "2"`): delete those entries, then `mise install --force <tool>` in each project that selects a version (`--force` replaces only the versions your config selects), and `mise prune <tool>` (`--dry-run` first) for the rest. Old `installs/ubi-owner-repo` directories stay on disk — delete them by hand.
 
 #### vfox & asdf Plugins
 
@@ -1019,7 +1038,7 @@ mise skills sync                           # link them where your agent looks (-
 **What gets locked:** config `[tools]`, **task tools** (including task templates and included task files), and tool stubs. `.tool-versions` tools are **not** locked. `conf.d` files share the parent directory's lockfile; idiomatic files use the nearest `mise.toml`'s lockfile. `lockfile = false` together with `locked = true` fails as soon as a tool must actually be installed (`locked mode requires lockfile to be enabled`); `mise ls` and already-installed tools still work. **Default platforms for a new lockfile:** `linux-x64`, `linux-x64-musl`, `linux-arm64`, `linux-arm64-musl`, `macos-x64`, `macos-arm64`, `windows-x64`, plus the current platform (`--platform` qualifiers: `gnu`, `glibc`, `musl`, `msvc`, `baseline`, `musl-baseline`; Bun adds `-baseline` on CPUs without AVX2).
 
 ```toml
-lockfile_version = 4
+lockfile_version = 5
 
 [[tools.node]]
 version = "20.11.0"
@@ -1038,16 +1057,28 @@ options = { exe = "rg" }
 
 The writer uses a **quoted** platform key — `[tools.node."platforms.linux-x64"]` — and omits `size`.
 
-Tool entry fields: `version` (required), `backend`, `specifiers` (the original requests that resolved here), `options` (backend-specific artifact identity), `platforms`, plus `aube` / `uv` (revision 2 — sidecar path + digest for npm / Python dependency graphs) and `provenance = { repository = "github.com/owner/repo" }` (revision 4 — the source repository an npm package's [provenance](#npm-backend) must come from; written by `mise install`, not `mise lock`, and sometimes as a `[tools."npm:x".provenance]` sub-table). The tool-level `provenance` table is unrelated to the platform-level `provenance` string below. A top-level `tool-stubs = [...]` array lists locked [tool stubs](#tool-stubs) (2026.9.13); top-level `[conda-packages.<platform>]` holds conda dependency artifacts.
+Tool entry fields: `version` (required), `backend`, `specifiers` (the original requests that resolved here), `options` (backend-specific artifact identity), `platforms`, plus `aube` / `uv` (revision 2 — sidecar path + digest for npm / Python dependency graphs) and `provenance = { repository = "github.com/owner/repo" }` (revision 4 — the source repository an npm package's [provenance](#npm-backend) must come from; written by `mise install`, not `mise lock`, and sometimes as a `[tools."npm:x".provenance]` sub-table). The tool-level `provenance` table is unrelated to the platform-level `provenance` string below. A top-level `tool-stubs = [...]` array lists locked [tool stubs](#tool-stubs) (2026.9.13); top-level `[conda-packages.<platform>]` holds conda dependency artifacts, keyed `<file-stem>@<hash-of-channel-subdir>` since 2026.11.15 (`conda_deps` lists those keys; an entry whose URL channel differs from the tool's or its key's is refused).
+
+Revision 5 (2026.11.15) adds top-level **`[package-pins]`** — an npm package's provenance repository pin that survives after its pinned entries are pruned (e.g. after locking back to a release from before it published provenance) — and **`[package-pin-conflicts]`**, written when a package's entries pinned more than one repository and `mise lock` replaced them. While a conflict is recorded, installing a version with no entry fails (nothing to check it against): remove the stale pins and delete the record.
+
+```toml
+[package-pins."npm:example"]
+repository = "github.com/example/example"
+
+[package-pin-conflicts]
+"npm:example" = ["github.com/example/example", "github.com/other/example"]
+```
 Platform sub-fields: `checksum` (SHA256 or Blake3), `url`, `url_api` (authenticated asset requests), `provenance` (which method verified it — SLSA / cosign / minisign / GitHub attestations), `signer` / `attested_by` (packslip identity), **`repository_ids = { repository = "<id>" }`** (revision 3 — the forge repository ID packslip pins), `checksum_source = "mise-versions"`, `install = "source"`, `additional_artifacts`, `conda_deps`, `size` (**legacy, read-only now**). `provenance_verified` is kept on unchanged artifacts but never read. Full field reference: `https://mise.jdx.dev/dev-tools/mise-lock-reference.html`.
 
-**Backends exempt from strict URL-locking** (`--locked` does not require a resolved URL): `asdf`, `cargo`, `dotnet`, `gem`, `go`, `npm`, `pypi`/`pipx`, `spinel`, `spm`, `ubi`, vfox **backend** plugins, `core:dotnet`, `core:rust`, `core:swift`. URL-recording — `aqua`, `github`, `gitlab`, `forgejo`, `http`, `s3`, `packslip`, `conda` (URL + checksum + deps), the core archive tools (bun, deno, elixir, erlang, go, java, node, python, ruby, zig), and vfox **tool** plugins — must have a resolved URL for the current platform. spm records the bundle URL and checksum. Tool stubs follow the same rules via the project `mise.lock`.
+**Backends exempt from strict URL-locking** (`--locked` does not require a resolved URL): `asdf`, `cargo`, `dotnet`, `gem`, `go`, `npm`, `pypi`/`pipx`, `spinel`, `spm`, vfox **backend** plugins, `core:dotnet`, `core:rust`, `core:swift`. URL-recording — `aqua`, `github`, `gitlab`, `forgejo`, `http`, `s3`, `packslip`, `conda` (URL + checksum + deps), the core archive tools (bun, deno, elixir, erlang, go, java, node, python, ruby, zig), and vfox **tool** plugins — must have a resolved URL for the current platform. spm records the bundle URL and checksum. Tool stubs follow the same rules via the project `mise.lock`.
 
 **`--locked` requires checksums (2026.11.0, breaking for hand-written or old lockfiles).** In locked mode, a lock entry whose URL for the current platform (including additional GitHub release assets) has no checksum fails **before downloading**: `No lockfile checksum found … (--locked mode)` — hint: `Run mise lock to record checksums, or set locked_require_checksum = false`. `mise lock` fills missing checksums (downloading and hashing the artifact if the release publishes none). Backends that don't lock URLs (cargo, go, …) are unaffected; `lockfile_mode = "merge"` is exempt unless `locked_require_checksum = true`.
 
 **Safe mode ignores lockfile URLs (2026.11.0).** Under `MISE_SAFE=1` a project `mise.lock` can't choose download URLs, even in a trusted project: mise downloads from the backend's own release source and still checks the locked checksum, and `--locked` accepts entries that have a checksum but no URL. `MISE_SAFE=1 MISE_LOCKED=1 mise install` works for node, python, and go (2026.11.2).
 
-**Lockfile security (2026.10.19):** a `mise.lock` checksum is now **enforced** for erlang, npm, spm, and http; an **untrusted** lockfile can't switch a backend, add inline options, or supply download URLs (until its config is trusted it only pins versions and checksums); `mise lock` refuses URLs with credential-like query parameters; version strings containing template syntax are refused. A monorepo root at `.config/mise.toml` writes `.config/mise.lock` (2026.10.18). `mise lock` warns when a named platform has no build (2026.10.12).
+**Fail-closed verification (2026.11.15, breaking).** A `github:`/`gitlab:`/`forgejo:` install **fails when a release's checksum file can't be downloaded or names the asset without a hash mise can read** — unless another checksum file of the release lists the asset or the `checksum` tool option pins it. (When GitHub reports a digest for the asset, or a checksum file lists it, the download is checked against it.) mise reads `sha256sum`, `sha512sum`, and `sha256sum --tag` lists (incl. `./path` entries); md5/sha1 lists are used only when nothing stronger exists, and the lockfile then records a sha256/blake3 digest of the file. A release answered for a different tag is refused, and attestations/signatures must belong to the installed version and tag. aqua: `mise install` refuses an artifact whose recipe checksum file can't be downloaded or doesn't list it, and `mise lock` (generate mode) fails for that platform unless a signature or attestation verified. node: `mise lock` fails if `SHASUMS256.txt`'s signature doesn't verify (mirrors: `node.gpg_verify = false`). vfox lock entries record a checksum every install checks.
+
+**Lockfile security (2026.10.19):** a `mise.lock` checksum is now **enforced** for erlang, npm, spm, and http; an **untrusted** lockfile can't switch a backend, add inline options, or supply download URLs (until its config is trusted it only pins versions and checksums); `mise lock` refuses URLs with credential-like query parameters; version strings containing template syntax are refused. Since 2026.11.15 an untrusted project's lockfile also can't switch to a fallback backend or skip provenance checks (an entry whose backend differs from the registry's is ignored with a warning), and URL logins/tokens are kept out of `mise.lock`, caches, and logs. A monorepo root at `.config/mise.toml` writes `.config/mise.lock` (2026.10.18). `mise lock` warns when a named platform has no build (2026.10.12).
 
 **Runtime resolution:** when a project and global config both declare a tool, the **project's** lock entry wins (no fallback to the global pin). In locked mode a missing entry errors even for `mise which`. Locked installs don't update lockfiles. `mise upgrade node@24.11.0` / `mise lock node@X` rewrite `mise.toml` at the same precision when X is outside the request.
 
@@ -1117,9 +1148,10 @@ Settings: `lockfile` (unset ⇒ update existing lockfiles, never create new ones
 | 1 | 2026.8.11 | Binds each original request to the entry it resolved, so `"1"` and `"1.0.0"` can lock different versions |
 | 2 | 2026.9.7 | npm/pypi dependency-graph sidecars (see below) |
 | 3 | 2026.9.16 | `repository_ids` — packslip pins by forge repository ID, so a **renamed** (2026.9.16) or **transferred** (2026.10.2) repo keeps installing with a one-time warning, while a *different* repo re-created under the same name is refused |
-| **4** | **2026.11.1** | Tool-entry `provenance = { repository = … }` — the npm provenance repository pin |
+| 4 | 2026.11.1 | Tool-entry `provenance = { repository = … }` — the npm provenance repository pin |
+| **5** | **2026.11.15** | Top-level `[package-pins]` — keeps an npm package's pin once its pinned entries are gone |
 
-🔴 **New and empty lockfiles are written as revision 4, which mise older than 2026.11.1 rejects** (`unsupported lockfile version 4`) — upgrade collaborators and CI before committing one. Existing lockfiles keep their revision during ordinary `lock`/`install`/`upgrade` (below revision 4 mise omits the provenance pin and warns); run **`mise lock --upgrade`** (transactional; rolls back on failure; takes no tool arguments) to migrate — to add pins to an older lockfile, `mise lock --upgrade` then `mise install --force`. Since 2026.9.17 mise warns when a lockfile's format was superseded more than 6 months ago — revision 0 after 2027-02-23, revision 1 after 2027-03-13, revision 2 after 2027-03-27, revision 3 after 2027-05-03.
+🔴 **New and empty lockfiles are written as revision 5, which mise older than 2026.11.15 rejects** (`unsupported lockfile version 5`) — upgrade collaborators and CI before committing one. Existing lockfiles keep their revision during ordinary `lock`/`install`/`upgrade` (below revision 4 mise omits the provenance pin, below 5 it drops a pin when its pinned entries are pruned, and warns); run **`mise lock --upgrade`** (transactional; rolls back on failure; takes no tool arguments) to migrate — to add pins to an older lockfile, `mise lock --upgrade` then `mise install --force`. Since 2026.9.17 mise warns when a lockfile's format was superseded more than 6 months ago — revision 0 after 2027-02-23, revision 1 after 2027-03-13, revision 2 after 2027-03-27, revision 3 after 2027-05-03, revision 4 after 2027-05-28.
 
 #### Dependency-Graph Sidecars (revision 2+, 2026.9.7)
 
@@ -1178,7 +1210,7 @@ All are enabled by default and all require the master `auto_install`:
 - `auto_install` (default `true`) — master switch
 - `exec_auto_install` (default `true`) — `mise x`/`mise r`
 - `task.run_auto_install` (default `true`)
-- `not_found_auto_install` (default `true`) — maps command → tool via registry `bins` metadata, so it covers **configured tools even if never installed**; not raw backend specs (`cargo:x`, `ubi:x`)
+- `not_found_auto_install` (default `true`) — maps command → tool via registry `bins` metadata, so it covers **configured tools even if never installed**; not raw backend specs (`cargo:x`, `github:o/x`)
 - `not_found_auto_install_registry` (default **`false`**, 2026.9.17) — for an **unconfigured** command: if **exactly one** enabled registry tool provides it, install its latest version and add it to the **global** config (like `mise use --global`). Ambiguous matches are skipped
 - `auto_install_disable_tools = ["..."]` — per-tool skip list
 
@@ -1252,6 +1284,7 @@ mise upgrade --vulnerable --bump --dry-run   # allow leaving the range; preview 
 ```
 
 - **Covered:** package-registry tools (`npm:`, `pipx:`/`pypi:`, `cargo:`, `gem:`, `go:`, `dotnet:`) by package name; GitHub-released tools (`github:`, `aqua:`, `packslip:`) by repository and release tag (Go programs also as Go modules); core `go`, `node`, `python`, `deno`, `bun`, `erlang`. Everything else is reported as **not checked** — never as clean.
+- **Severity** is the advisory database's own rating; when it has none, mise scores the newest CVSS vector the advisory carries (v4, v3, or v2 — 2026.12.0). `--json` findings include `cvss = { vector, score }` (or `null` when unscorable).
 - Needs network access to `api.osv.dev` (only tool names and versions are sent); fails in offline mode.
 - `mise upgrade --vulnerable` works with `--dry-run`, `--exclude`, and `--inactive`.
 
@@ -1333,7 +1366,7 @@ mise upgrade -x node        # --exclude a tool; also --inactive, --no-global
 mise upgrade node@latest --bump   # 2026.9.13: persists the selector `latest`, not a concrete version
 mise upgrade --vulnerable   # 2026.11.12: only tools with a known OSV advisory (see Vulnerability Audit)
 mise install --force        # 2026.8.4+ works with no tool args: reinstall every configured tool
-mise lock --upgrade         # Migrate a lockfile to the newest revision (4)
+mise lock --upgrade         # Migrate a lockfile to the newest revision (5)
 mise prune --dry-run        # Explains WHY each version is prunable (2026.8.11+)
 mise run --all              # Interactive picker across the whole monorepo (2026.8.6+)
 mise prune                  # Remove unused versions (destructive; --configs also prunes stale links;

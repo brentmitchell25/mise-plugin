@@ -71,19 +71,19 @@ run = 'echo {{arg(name="x")}}'
 
 ## Overview
 
-> **Verified against mise 2026.11.13** (released 2026-11-23) and **usage-lib 7.4.0** (the version that mise bundles), using the live binary (`mise --help`, `mise backends ls`, `mise tasks info --json`, real `mise run` probes), the JSON schema and `settings.toml` at the `v2026.11.13` tag, the docs source at that tag (diffed against `v2026.11.5`), mise's Rust source for deprecation dates, and the `jdx/mise` release notes for every release from 2026.10.4 to 2026.11.13. Where docs and release notes disagree, release notes win; where both disagree with the binary, the binary wins.
+> **Verified against mise 2026.12.0** (released 2026-12-01) and **usage-lib 7.4.1** (the version that mise bundles), using the live binary (`mise --help`, `mise backends ls`, `mise tasks info --json`, real `mise run` probes), the JSON schema and `settings.toml` at the `v2026.12.0` tag, the docs source at that tag (diffed against `v2026.11.13`), mise's Rust source for deprecation dates, and the `jdx/mise` release notes for every release from 2026.10.4 to 2026.12.0. Where docs and release notes disagree, release notes win; where both disagree with the binary, the binary wins.
 
 mise is an all-in-one developer environment tool that manages:
 
-- **Dev tools** — install and manage language runtimes, CLIs, and build tools (20 backends)
-- **Tasks** — project-specific commands with argument handling, dependencies (by name or tag), freshness checks, output caching, tags, cross-run locks and lock pools, run history and logs, and JSON run reports
+- **Dev tools** — install and manage language runtimes, CLIs, and build tools (19 backends)
+- **Tasks** — project-specific commands with argument handling, dependencies (by name or tag), parallel inline scripts, freshness checks, output caching (optionally sandboxed), tags, cross-run locks and lock pools, run history and logs, and JSON run reports
 - **Environments** — manage env vars, configuration environments, dotenv files (with `find_up`), per-machine `[vars]` prompts, age/sops-encrypted values, and task-scoped fnox secrets
 - **Hooks** — run commands on directory changes, project enter/leave, tool install
 - **Daemons** — long-lived project services (databases, brokers, dev servers, Docker/Podman containers) supervised by pitchfork, startable as a task prerequisite
 - **Diagnostics** — project-defined `mise doctor project` checks for requirements tool versions can't express
 - **Wrappers** — intercept a command name before it reaches the active toolset
 - **Sandboxing** — restrict a task's filesystem/network/env access; `safe` mode for untrusted configs
-- **Machine bootstrap** — provision a whole dev machine, locally or over SSH (system packages, users/groups, privileged files, systemd services, Docker Compose, firewall, git repos, dotfiles, macOS defaults, login shell) via `mise bootstrap`
+- **Machine bootstrap** — provision a whole dev machine or a fleet — locally, pushed over SSH (parallel or rolling), or pulled from a signed git repo (system packages, users/groups, privileged files, systemd services, Docker Compose, firewall, git repos, dotfiles, macOS defaults, login shell) via `mise bootstrap`
 - **Dotfiles history** — Git-backed checkpoints of tracked config files, with rollback, undo, and optional sharing
 - **Shared config** — pull `[tools]`/`[env]`/`[hooks]` fragments from a git repo, OCI artifact, or zip URL with top-level `include`, and task catalogs with `task_config.includes`
 - **Tracing** — export `mise run` traces and task logs over OpenTelemetry (experimental)
@@ -100,7 +100,7 @@ mise is an all-in-one developer environment tool that manages:
 - File watching (`mise watch` rebuilds on changes)
 - Cross-platform argument handling via `usage` spec
 - Hierarchical configuration with configuration-environment support
-- 20 tool backends (aqua, packslip, github, gitlab, forgejo, npm, cargo, pypi, etc.)
+- 19 tool backends (aqua, packslip, github, gitlab, forgejo, npm, cargo, pypi, etc.)
 - Security verification (cosign, SLSA, GitHub Attestations, minisign, packslip signer pinning, npm provenance) — all native, no external CLIs — plus OSV vulnerability audits (`mise audit`)
 - Secret management (fnox, sops, age encryption)
 
@@ -123,10 +123,10 @@ The full reference lives in `references/`, one file per topic. Before writing or
 |------|-----------|--------|
 | [`references/task-definition.md`](references/task-definition.md) | Writing or moving a task (TOML task or file task) | TOML-Based Tasks (in mise.toml), File-Based Tasks (executable scripts), Configuring File Tasks from TOML, Task Grouping (Namespaces), Remote Tasks |
 | [`references/usage-spec.md`](references/usage-spec.md) | Adding arguments, flags, choices, validation, or completions to a task | Positional Arguments (arg), Flags (flag), Custom Completions (complete), Accessing Arguments in Scripts, File Task Headers… |
-| [`references/task-configuration.md`](references/task-configuration.md) | Setting any task field: depends, env, tools, tags, lock, timeout, extends, vars, secrets | All Task Fields, Structured run Array, Structured depends with Args/Env, Task Locks (lock) and Lock Pools, Task Templates (extends), Global Task Configuration… |
+| [`references/task-configuration.md`](references/task-configuration.md) | Setting any task field: depends, env, tools, tags, lock, timeout, extends, vars, secrets | All Task Fields, Structured run Array (incl. `{ parallel = [...] }`), Structured depends with Args/Env, Task Locks (lock) and Lock Pools, Task Templates (extends), Global Task Configuration… |
 | [`references/running-tasks.md`](references/running-tasks.md) | Running tasks, or explaining `mise run` / `mise watch` flags, output modes, tag selection, run reports, `--at`, or task history/logs | Commands, Execution Flags, Output Modes, Select Tasks by Tag, Run Reports, Run Tasks at Another Revision (--at), Task History and Logs, mise watch Flags… |
 | [`references/task-dependencies.md`](references/task-dependencies.md) | Ordering tasks, tag dependencies, sources/outputs freshness, `skip_if`, redactions | Dependencies, Tag Dependencies, Freshness with sources/outputs (incl. `!@gitignore`), Conditional Skip (skip_if), Redactions (Experimental), Error Handling |
-| [`references/task-caching.md`](references/task-caching.md) | Caching task outputs locally or remotely | Local Artifact Cache, Cache Inputs, Remote Task Cache, Rust Compiler Action Cache — REMOVED (rust_cache is a no-op) |
+| [`references/task-caching.md`](references/task-caching.md) | Caching task outputs locally or remotely, or sandboxing a cached task to its declared inputs | Local Artifact Cache, Cache Inputs, Cache Sandbox (`cache.sandbox`), Remote Task Cache, Rust Compiler Action Cache — REMOVED (rust_cache is a no-op) |
 | [`references/task-tracing.md`](references/task-tracing.md) | Exporting task traces or logs over OpenTelemetry | Task Tracing with OpenTelemetry (Experimental) |
 | [`references/dev-tools.md`](references/dev-tools.md) | Adding or pinning tools, choosing a backend, lockfiles, shims, vulnerability audits, tool CLI commands | Backends Overview, TOML Syntax for Tools, Per-Tool Options, Backend-Specific Configuration, Lazy Tools, Lockfiles, Vulnerability Audit (mise audit)… |
 | [`references/environments.md`](references/environments.md) | Env vars, dotenv files, `MISE_ENV` profiles, secrets, Tera templates | Basic Variables, Special Directives (env._), Profiles / Configuration Environments (MISE_ENV), Required and Redacted Variables, Secrets (fnox, SOPS, age)… |
@@ -135,8 +135,8 @@ The full reference lives in `references/`, one file per topic. Before writing or
 | [`references/daemons.md`](references/daemons.md) | Declaring long-lived services or making tasks depend on them | Declaring Daemons, Tasks That Require Daemons, Groups, Namespaces, and Cross-Project Daemons, Shared Server Providers ([daemon_providers]), Service Presets… |
 | [`references/doctor.md`](references/doctor.md) | Adding project checks for `mise doctor project` | Project Diagnostics ([doctor]) |
 | [`references/wrappers.md`](references/wrappers.md) | Intercepting a command name before it reaches a tool | Command Wrappers ([wrappers]) |
-| [`references/sandboxing.md`](references/sandboxing.md) | Restricting a task's filesystem/network/env/Unix-socket access, or handling untrusted configs | Sandboxing ([settings.sandbox]), Unix Sockets (deny_unix / allow_unix), Safe Mode (safe / MISE_SAFE=1), Paranoid Mode (paranoid / MISE_PARANOID), Trust |
-| [`references/bootstrap.md`](references/bootstrap.md) | Provisioning a machine, macOS preferences, settings plugins, dotfiles, dotfile groups, dotfiles history | [bootstrap] Configuration, Settings Plugins ([bootstrap.settings], Experimental), Remote Bootstrap over SSH ([bootstrap.remote]), Declarative Dotfiles ([dotfiles]), Dotfile Groups ([dotfile_groups]), Dotfiles History (mise dot / [history]) |
+| [`references/sandboxing.md`](references/sandboxing.md) | Restricting a task's filesystem/network/env/Unix-socket access, or handling untrusted configs and trust | Sandboxing ([settings.sandbox], `--allow-connect-port`), Unix Sockets (deny_unix / allow_unix), Safe Mode (safe / MISE_SAFE=1), Paranoid Mode (paranoid / MISE_PARANOID), Trust (typed commands, symlinks, `--worktrees`) |
+| [`references/bootstrap.md`](references/bootstrap.md) | Provisioning a machine or fleet, macOS preferences and host settings, git config, SSH keys, dotfiles, dotfile groups, dotfiles history | [bootstrap] Configuration, Settings Plugins ([bootstrap.settings], Experimental), Git Config, SSH ([bootstrap.ssh]), Tools for Other Accounts, Repeated Resources ([bootstrap.repeat]), Remote Bootstrap over SSH ([bootstrap.remote]) with Fleet Applies, Pull Mode (mise bootstrap pull), Declarative Dotfiles ([dotfiles]), Dotfile Groups ([dotfile_groups]), Dotfiles History (mise dot / [history]) |
 | [`references/oci.md`](references/oci.md) | Building or pushing container images with mise tools | OCI Container Images |
 | [`references/settings.md`](references/settings.md) | Config file hierarchy, includes, settings, `min_version`, env vars, CI, editors and `mise lsp`, MCP | File Hierarchy, Remote Config Includes (include), Idiomatic Version Files, Key Settings Reference, Minimum Version… |
 | [`references/deps.md`](references/deps.md) | Project dependency installation with `[deps]` | Dependency Preparation ([deps]) |
@@ -158,6 +158,8 @@ The full reference lives in `references/`, one file per topic. Before writing or
 - Use `outputs = []` for lint/test/typecheck tasks that produce no files
 - Declare `pass_through_env` for tokens so credential rotation doesn't bust the cache
 - Use `depends` for task ordering; structured `depends` to pass args/env; `optional = true` for globs that may match nothing
+- Run independent commands inside one task with `run = [{ parallel = ["cargo fmt --check", "cargo clippy"] }]` (2026.12.0) instead of `&`/`wait` in a script — read arguments through `usage`, since they aren't appended to parallel scripts
+- Add `sandbox = true` to a cached task's `cache` (experimental, Linux-enforced) so an undeclared input fails the run instead of poisoning the cache — give outputs their own directory
 - Use `confirm` for destructive operations
 - Use `lock = "<resource>"` for tasks that share a database, simulator, or port across worktrees and parallel `mise run`s, instead of hand-rolled lockfiles or `flock`; `lock = true` serializes one task per repo
 - Cap CPU- or memory-heavy tasks machine-wide with a lock pool — `task.lock_pools.cpu = "8"` in **global** config, `lock = { name = "cpu", count = 4 }` per task — and use `if_pool = true` to join a pool only where a machine declares it
@@ -177,7 +179,6 @@ The full reference lives in `references/`, one file per topic. Before writing or
 - Use the per-task `output` field for style; `quiet` only to silence mise's own chatter
 - Use `mise.local.toml` for personal overrides (gitignored)
 - Prefer aqua backend for security (cosign/SLSA/attestation verification, all native)
-- Migrate from `ubi:` backend to `github:` (ubi deprecated), giving each binary its own `[tool_alias]`
 - Use `additional_asset_patterns` when several archives compose **one** tool; `[tool_alias]` when they are **independent** tools
 - Use `env._.file`/`env._.path` instead of the deprecated top-level `env_file`/`dotenv`/`env_path`
 - Set `expand = true` on a structured env file only when you actually want shell expansion
@@ -190,12 +191,14 @@ The full reference lives in `references/`, one file per topic. Before writing or
 - Use `group` to express "exactly one of these flags" instead of hand-rolling the check in the script
 - Use `version_order = "semver"` on aqua/github/gitlab/forgejo/http tools whose releases include backport lines, and `"published_at"` (github/gitlab/forgejo) for `prerelease = true` repos whose tags don't sort
 - Use `mise lock --bump` to advance fuzzy selectors without touching `mise.toml`
-- Use `jdx/mise-action@v5` in GitHub Actions — it handles masking and `--locked` automatically; pin `version:` (or set `minimum_release_age`) knowing v5 waits 24h for new mise releases, and set `persist_github_token: true` only if later steps need the token
+- Use `jdx/mise-action@v5` in GitHub Actions — it handles masking and `--locked` automatically; pin `version:` (or set `minimum_release_age`) knowing v5 waits 24h for new mise releases, set `persist_github_token: true` only if later steps need the token, and use the `mise_env:` input (v5.3) to select `MISE_ENV` for every later step
 - Use `MISE_SAFE=1` when reading configs you don't control (fork PRs, untrusted repos, lockfile bots)
+- Use `mise trust --worktrees` once for a repo with many (or bare-repo) worktrees, and `mise trust` inside a project whose `mise.toml` is a symlink — trust in the link's target doesn't count
 - Sandbox risky tasks with `deny_*` + narrow `allow_*` lists
 - Declare `[monorepo].config_roots` explicitly instead of relying on filesystem walking
 - Use `mise run --affected` in CI to skip untouched work — by project in a monorepo, by task `sources` elsewhere (2026.11.3); add `--affected-committed` in CI if stray working-tree files might widen the set, and clone with `fetch-depth: 0`
 - Use `mise bootstrap` with `[bootstrap]`/`[dotfiles]` to onboard developers and provision fresh machines in one command
+- For fleets, use `mise bootstrap remote --rolling` with a `health_check` (or `--parallel`) to push, or `mise bootstrap pull` with SSH-signed commits so hosts converge on their own; template per-host differences with `{{ bootstrap.host.vars.* }}` and `[bootstrap.repeat]`
 - Use `mise dot …` for dotfiles and history — `mise bootstrap dotfiles …` is a hidden alias since 2026.10.5
 - Prefer the **`packslip:`** backend when the publisher ships signed manifests — best provenance, plus version-matched completions, man pages, and agent skills
 - Prefer **`pypi:`** over `pipx:` in new configs (they are separate tool identities — don't switch an existing pin casually)
@@ -225,6 +228,8 @@ The full reference lives in `references/`, one file per topic. Before writing or
 - Run `mise lock` before `--locked` CI — since 2026.11.0 locked mode fails on any URL entry without a checksum — and gate PRs with the offline `mise lock --check` (not `--dry-run`, which now hits the network)
 - Gate CI on `mise audit` (exits 1 on OSV advisories; tools it can't check are listed, never passed as clean) and fix with `mise upgrade --vulnerable`
 - Restrict a locked-down machine to trusted backends with `enable_backends = ["core", "aqua", "github"]` rather than enumerating `disable_backends`
+- Pin `checksum` on a `github:`/`gitlab:`/`forgejo:` tool whose release checksum file is unreadable or lists the asset without a usable hash — since 2026.11.15 that install fails closed
+- Set `task.ls_global = false` in global config to keep personal global tasks out of `mise tasks ls` in projects (`--include-global` shows them)
 - Set `bump = false` on tools that must stay on their line (e.g. `node = { version = "lts", bump = false }`) so `mise upgrade --bump` leaves them alone
 - Keep `npm.provenance` on (the default since 2026.11.1); commit the `provenance = { repository = … }` pins `mise install` writes into `mise.lock`
 - Name groups of configuration environments with `[env_sets]` in a shared `miserc.toml` and select one name per machine
@@ -277,7 +282,7 @@ The full reference lives in `references/`, one file per topic. Before writing or
 - Set `auto_env` in `mise.toml` — it is read during early init and has no effect there
 - Set `locked = true` in a project config expecting project scope — all settings are global in scope
 - Hand-place mise-looking shims in the shims directory — `mise reshim` replaces/removes entries it recognizes as its own (unrelated files are left alone)
-- Use `pkgx:` tool specs — the backend was removed in 2026.9.13
+- Use `pkgx:` or `ubi:` tool specs — removed in 2026.9.13 and 2026.11.15 (any command naming a `ubi:` tool errors); move `ubi:` to `github:`/`gitlab:`, giving each binary its own `[tool_alias]`
 - Use `mise use -E staging` to write `mise.staging.toml` — the global `-E` only selects the load env; use `mise use -e staging`
 - Use `[[oci.copy]] source/dest` — the keys are `host`/`image`
 - Use `[bootstrap.compose.*] path =` — Compose needs `project_dir` (absolute) + `files`
@@ -286,11 +291,11 @@ The full reference lives in `references/`, one file per topic. Before writing or
 - Use `MISE_RAW=1` without knowing it sets `MISE_JOBS=1`
 - Install new `asdf:` or `vfox:` plugins when aqua/github alternatives exist
 - Use `[prepare.*]` — it no longer exists; use `[deps.*]`
-- Use `vars.mise` or `env.mise.*` — rejected / deprecated in favor of `vars._` and `env._`
+- Use `vars.mise` (rejected) or `env.mise.*` / `value`/`values` inside `_.file`/`_.path`/`_.source` (parse errors since 2026.12.0) — use `vars._`/`env._` and `path`
 - Expect `bin_path` to support bare `{{os}}`/`{{arch}}` — use the `os()` / `arch()` functions
 - Expect a **subtask** reached via `run = [{ task = "…" }]` to start its own `daemons` — declare the requirement on the task you actually invoke
 - Assume switching `pipx:` → `pypi:` is a rename — it creates a **separate installation and lock entry**
-- Commit a new (revision-4) `mise.lock` before collaborators and CI are on mise **2026.11.1+** (revision 3 needs 2026.9.16+, revision 2 needs 2026.9.7+) — older versions cannot read it
+- Commit a new (revision-5) `mise.lock` before collaborators and CI are on mise **2026.11.15+** (revision 4 needs 2026.11.1+, revision 3 needs 2026.9.16+) — older versions cannot read it
 - Use `ghcr.io/jdx/mise:latest` as a base image — since 2026.9.12 it is a **scratch** image with no shell; use the `debian` tag or `COPY --from=`
 - Set `[daemons_settings]` in global or system config — it is ignored there with a warning
 - Put a `[doctor.checks]` secret or credential in command output — output is captured and discarded; explain via `description`/`hint` instead
@@ -317,7 +322,7 @@ The full reference lives in `references/`, one file per topic. Before writing or
 - Rely on a `.config/mise.toml`-relative `exec()`/`read_file()` resolving from the project root — they run in the config file's directory
 - Assume a hook's `mise run`, a shim, `--help`, or an MCP call will trust a project for you (2026.10.19)
 - Set `lockfile_mode = "merge"` — deprecated (warns from 2027.4.0, removed 2027.10.0); delete the line
-- Set `system_packages.elevate_with`, `extra_ca_certs`, or `ruby.apply_patches` in a project `mise.toml` — they are global-only and ignored with a warning
+- Set `system_packages.elevate_with`, `extra_ca_certs`, or `tool_request_limit` in a project `mise.toml` — they are global-only and ignored with a warning
 - List `secrets` on a remote (`git::`/`oci::`/`zip::`) task — it's refused; personal fnox keys and global-config tasks are fine since 2026.11.12, but `--secrets-all` still omits personal keys the task doesn't name
 - Set `MISE_USE_TOML=0` — deprecated (removed 2027.11.0); use `mise use --path .tool-versions` or `MISE_GLOBAL_CONFIG_FILE=~/.tool-versions`
 - Pin Temurin hotfixes in the old encoded form (`temurin-25.0.4+101`) — since 2026.11.12 it's `temurin-25.0.4.1+1`
@@ -329,6 +334,9 @@ The full reference lives in `references/`, one file per topic. Before writing or
 - Put `--tag` after the task name (`mise run test --tag slow` passes it to the task) — `mise run --tag slow test`
 - Give a long-running task (dev server, watcher) `summary` output — it prints nothing until it exits; set `output = "interleave"` on it
 - Use `unknown_env prefix="MISE_"` — mise's own `MISE_*` variables aren't exempt, so every run fails
+- Put a usage 7.5.0 `env "VAR"` node in a task spec — mise 2026.12.0 bundles usage-lib 7.4.1 and rejects it (`unsupported spec key env`); use `env="VAR"` on the arg/flag
+- Rely on `*` crossing directories in `_.file` globs (only `**` does since 2026.11.15), or put a template inside the glob pattern — only the directory part may be templated
+- Combine the npm `node = "26"` tool option with locked mode (`--locked`, `locked = true`, `[tool_config] locked`) — locked mode refuses the option
 - Expect `.go-version`-less Go projects to pick up `go 1.22` from `go.mod` — minimum-version floors aren't read since 2026.11.0; add `toolchain goX.Y.Z` or pin in `mise.toml`
 - Use `zip::` includes under paranoid mode or expect them to be pinned — a URL names no content; prefer `git::…?ref=<sha>` / `oci::…@sha256:` for anything you don't control
 - Expect a project `.miserc.toml` `env = []` to turn off environments your global miserc selects — since 2026.11.0 it can only add; use `-E` for one command

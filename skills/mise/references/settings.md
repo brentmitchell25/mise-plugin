@@ -177,7 +177,7 @@ Supported files include `.nvmrc`, `.node-version`, `package.json`, `.python-vers
 
 ### Key Settings Reference
 
-mise ships **371 settings** (leaf count from `https://mise.jdx.dev/schema/mise.json` on 2026.11.13: 183 top-level keys, 40 of which are nested namespaces — note `mise settings --all` prints only the ones that resolve to a value, omitting unset optional ones). **Changed defaults/types:** `color_theme` `default` → **`base16`** (2026.11.6; `default` now means the same as `base16` — set `"charm"` or `"auto"` for the old look); `npm.provenance` new and **on** (2026.11.1, see [NPM Backend](dev-tools.md#npm-backend)); `skills.dir` `.claude/skills` → **unset** (2026.11.0, see [Agent Skills](dev-tools.md#packslip-man-pages-and-agent-skills)); `lockfile_mode` `merge` → **`generate`** (2026.10.19); `java.shorthand_vendor` `openjdk` → **`temurin`** (2026.10.5); `paranoid` bool → **bool or list** (2026.10.14); `env_file` path → **list** (2026.10.14); `fetch_remote_versions_cache` `"1h"` → **unset** (2026.10.11, see below). This is a representative subset — run `mise settings --all` (or `mise settings ls`) for the live list, and `mise settings set <key> <value>` / `mise settings get <key>` to manage them.
+mise ships **372 settings** (leaf count from `https://mise.jdx.dev/schema/mise.json` on 2026.12.0: 183 top-level keys, 40 of which are nested namespaces — note `mise settings --all` prints only the ones that resolve to a value, omitting unset optional ones). **Changed defaults/types:** `color_theme` `default` → **`base16`** (2026.11.6; `default` now means the same as `base16` — set `"charm"` or `"auto"` for the old look); `npm.provenance` new and **on** (2026.11.1, see [NPM Backend](dev-tools.md#npm-backend)); `skills.dir` `.claude/skills` → **unset** (2026.11.0, see [Agent Skills](dev-tools.md#packslip-man-pages-and-agent-skills)); `lockfile_mode` `merge` → **`generate`** (2026.10.19); `java.shorthand_vendor` `openjdk` → **`temurin`** (2026.10.5); `paranoid` bool → **bool or list** (2026.10.14); `env_file` path → **list** (2026.10.14); `fetch_remote_versions_cache` `"1h"` → **unset** (2026.10.11, see below). This is a representative subset — run `mise settings --all` (or `mise settings ls`) for the live list, and `mise settings set <key> <value>` / `mise settings get <key>` to manage them.
 
 ```toml
 [settings]
@@ -246,7 +246,8 @@ gpg_verify = true           # Built-in OpenPGP verification (no external gpg bin
 slsa = true                 # SLSA provenance verification
 github_attestations = true  # GitHub Artifact Attestations
 provenance_api_failures_fatal = true  # Treat provenance API failures as install errors
-netrc = true                # Honor ~/.netrc for HTTP auth (netrc_file overrides path)
+netrc = true                # Honor ~/.netrc for HTTP auth (netrc_file overrides path — absolute or
+                            # ~/ only since 2026.11.15; a relative path is ignored with a warning)
 minimum_release_age = "7d"  # built-in default is 24h when unset (every backend since
                             # 2026.10.15); "0s" disables
 minimum_release_age_excludes = []  # Tools exempt from the release-age delay
@@ -255,7 +256,7 @@ not_found_system_fallback = true   # false = shim for a missing tool fails loudl
                                    # instead of falling back to a PATH binary
 all_compile = false         # Never use precompiled binaries for any tool
 url_replacements = {}       # Map of URL patterns → replacements for all requests
-use_versions_host_track = true     # Anonymous download statistics
+use_versions_host_track = true     # NO EFFECT since 2026.11.15 (mise no longer reports installs); still accepted
 gix = true                  # Use gix for git operations (false = shell out to git)
 libgit2 = true              # Use libgit2 for git operations
 self_update.auto = false    # 2026.10.4 (was auto_update): opt-in mise self-update; true or an
@@ -443,7 +444,8 @@ shorthand_vendor = "temurin"   # 2026.10.5 default (was openjdk)
 | `upgrade.prune_after` | duration | `"24h"` | Grace period before versions replaced by `mise upgrade` are auto-pruned |
 | `locked_require_checksum` | bool | unset (⇒ **on**, except with `lockfile_mode = "merge"`) | **2026.11.0.** `--locked` fails before downloading when a lock entry's URL for this platform has no checksum. `false` restores the old behavior; `true` also enforces it in merge mode. Deprecated with merge mode (warns 2027.10.0). See [Lockfiles](dev-tools.md#lockfiles-miselock) |
 | `status.show_env_ignore` | string[] | `[]` | **2026.11.5.** Names or shell globs hidden from the `status.show_env` line (`["GO*", "DENO_INSTALL_ROOT"]`); env `MISE_STATUS_MESSAGE_SHOW_ENV_IGNORE` (comma list) |
-| `task.lock_timeout` / `task.lock_pools` / `task.history` / `task.history_limit` / `task.logs` | — | — | **2026.11.0–11.9.** See [Global Task Settings](task-configuration.md#global-task-settings) |
+| `task.lock_timeout` / `task.lock_pools` / `task.history` / `task.history_limit` / `task.logs` / `task.ls_global` | — | — | **2026.11.0–11.16.** See [Global Task Settings](task-configuration.md#global-task-settings) |
+| `tool_request_limit` | int | `1000` | **2026.11.15, global-only.** Max tool versions one config file — and all config files together — may request (`MISE_TOOL_REQUEST_LIMIT`). A file over it fails to load and `mise use` refuses to save one; over the combined limit the closest files win and the rest are ignored with a warning. `0` = no limit |
 | `enable_backends` | string[] | `[]` (all) | **2026.11.10.** Backend allowlist — see [Backends Overview](dev-tools.md#backends-overview) |
 | `versions_host_exclude` | string[] | `[]` | **2026.11.8.** Case-insensitive `owner/repo` globs (`my-org/*`) for `github:` repos looked up on GitHub directly, so their names aren't sent to mise-versions |
 | `shims.fallback_to_installed` | bool | `false` | **2026.11.7.** A shim for a tool **no config selects** runs the newest installed version instead of failing (Unix; Windows `.exe` shims keep the error) |
@@ -463,7 +465,7 @@ shorthand_vendor = "temurin"   # 2026.10.5 default (was openjdk)
 | `skills.*` | — | — | See [Agent Skills](dev-tools.md#packslip-man-pages-and-agent-skills) |
 | `history.*` | — | — | Incl. `history.lock_wait` (`"30s"`, 2026.11.6) and global-only `history.allow_secret_values` (2026.11.11) — see [Dotfiles History](bootstrap.md#dotfiles-history-mise-dot--history) |
 
-**Global-config-only settings (51 in `settings.toml`, 46 excluding deprecated aliases)** — ignored with a warning when set from project config: `history.allow_secret_values`, `prune.forget_unused_after`, and `tool_update.self_update_first` (2026.11.11–11.13), `auto_update`/`auto_update_check_duration` (deprecated → `self_update.auto`/`self_update.check_duration`), `ci`, `extra_ca_certs`, `extract_max_ratio`, `forgejo.credential_command`, `github.credential_command`, `gitlab.credential_command`, `github.enterprise_hosts`, `github.oauth_cache_get`, `github.oauth_cache_set`, `github.oauth_cache_secure_enclave`, `github_relay.{concurrency,log_format,log_requests,max_duration,request_timeout}`, `history.allow_plaintext_history`, **`history.describe_command`** (global-only since 2026.9.7, a security fix), `locked_scopes`, `paranoid`, `ruby.apply_patches` (2026.10.20), `safe`, `self_update.api_url`, `self_update.auto`, `self_update.check_duration`, `self_update.repository`, `shims_dir`, `system_installs_dir`, `system_packages.elevate_with` (2026.10.20), `system_shims_dir`, `task.cache.remote_oidc_audience`, `task.cache.remote_token`, `task.cache.remote_token_file` (plus their deprecated flat `task.cache_remote_*` aliases), `tool_update.global_auto`, `tool_update.check_duration`, `trusted_config_paths`, `unix_default_file_shell_args`, `unix_default_inline_shell_args`, `windows_default_file_shell_args`, `windows_default_inline_shell_args`, `write_targets.{tools,packages,dotfiles}` (a project value warns only when a global write would have used it, 2026.10.20), `yes`. Beyond this list, an **untrusted** project's entire `[settings]` table is ignored (2026.10.13). `[daemons_settings]` is the inverse — **ignored from global/system config** — and `[daemon_providers]` is allowed **only** in global config.
+**Global-config-only settings (51 in `settings.toml`, 46 excluding deprecated aliases)** — ignored with a warning when set from project config: `history.allow_secret_values`, `prune.forget_unused_after`, and `tool_update.self_update_first` (2026.11.11–11.13), `auto_update`/`auto_update_check_duration` (deprecated → `self_update.auto`/`self_update.check_duration`), `ci`, `extra_ca_certs`, `extract_max_ratio`, `forgejo.credential_command`, `github.credential_command`, `gitlab.credential_command`, `github.enterprise_hosts`, `github.oauth_cache_get`, `github.oauth_cache_set`, `github.oauth_cache_secure_enclave`, `github_relay.{concurrency,log_format,log_requests,max_duration,request_timeout}`, `history.allow_plaintext_history`, **`history.describe_command`** (global-only since 2026.9.7, a security fix), `locked_scopes`, `paranoid`, `safe`, `self_update.api_url`, `self_update.auto`, `self_update.check_duration`, `self_update.repository`, `shims_dir`, `system_installs_dir`, `system_packages.elevate_with` (2026.10.20), `system_shims_dir`, `task.cache.remote_oidc_audience`, `task.cache.remote_token`, `task.cache.remote_token_file` (plus their deprecated flat `task.cache_remote_*` aliases), **`tool_request_limit`** (2026.11.15), `tool_update.global_auto`, `tool_update.check_duration`, `trusted_config_paths`, `unix_default_file_shell_args`, `unix_default_inline_shell_args`, `windows_default_file_shell_args`, `windows_default_inline_shell_args`, `write_targets.{tools,packages,dotfiles}` (a project value warns only when a global write would have used it, 2026.10.20), `yes`. `ruby.apply_patches` was global-only from 2026.10.20 until **2026.11.15**, when trusted project config could set it again. Relative `trusted_config_paths` entries are ignored with a warning (2026.11.15) — use absolute or `~/` paths; `mise settings add trusted_config_paths .` stores the absolute cwd. Beyond this list, an **untrusted** project's entire `[settings]` table is ignored (2026.10.13). `[daemons_settings]` is the inverse — **ignored from global/system config** — and `[daemon_providers]` is allowed **only** in global config.
 
 > **`gpg_verify` behavior (2026.7.12+):** GPG verification **always runs** when enabled, with Node/Swift signatures verified in-process via rPGP (no external `gpg` binary). Previously a missing `gpg` silently skipped verification — you must now set `gpg_verify = false` explicitly to opt out.
 
@@ -503,7 +505,7 @@ Tasks automatically receive:
 ```yaml
 - uses: actions/checkout@v7
 - id: mise
-  uses: jdx/mise-action@v5      # latest v5.2.7 (2026-11-06); v5 is the current major
+  uses: jdx/mise-action@v5      # latest v5.4.0 (2026-11-28); v5 is the current major
   with:
     version: 2026.11.5    # pin mise (default: newest release ≥ minimum_release_age old)
     minimum_release_age: 24h   # v5 DEFAULT; "0s" restores v4's "newest release" behavior
@@ -531,7 +533,12 @@ Tasks automatically receive:
     export_path: true     # add mise PATH entries to subsequent steps
     add_shims_to_path: true
     fetch_from_github: true   # falls back between GitHub and mise.jdx.dev for the latest version
-    # mise_dir: …         # also exports MISE_DATA_DIR (install_dir is deprecated)
+    mise_env: ci          # v5.3: export MISE_ENV (e.g. `ci,linux`) to every later step; wins over an
+                          # existing MISE_ENV and feeds {{mise_env}} in the cache key. A step-level
+                          # `env: MISE_ENV` is NOT exported to later steps
+    # mise_dir: …         # also exports MISE_DATA_DIR (install_dir is deprecated); on GitHub-hosted
+                          # Windows runners with the workspace off the system drive it defaults to
+                          # D:\mise (v5.4.0 — one cache miss; update hardcoded %LOCALAPPDATA%\mise paths)
     github_token: ${{ secrets.GITHUB_TOKEN }}
     persist_github_token: false   # v5.1.1: token is NO LONGER exported to later steps by default
     # tool_versions: |    # optionally inline .tool-versions content

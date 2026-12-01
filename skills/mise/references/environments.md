@@ -70,7 +70,7 @@ Env vars resolve **before** tools, so they can configure tool-install subprocess
 
 The reserved key `_` is a TOML table for configuration, since nested env vars make no sense.
 
-> **Deprecation:** the older `env.mise.*` spelling is deprecated (removal **2026.12.0**) — use `env._.*`. Likewise, the `value`/`values` keys inside `_.file`/`_.path`/`_.source` objects are deprecated in favor of `path` (a string *or* an array); removal **2026.12.0**.
+> 🔴 **Removed in 2026.12.0:** the `env.mise.*` spelling (`[env] mise.file = …` is a parse error — use `env._.*`), and the `value`/`values` keys inside `_.file`/`_.path`/`_.source` tables, including under `vars._` (`_.file = { value = "a.json" }` fails with `data did not match any variant of untagged enum MiseTomlEnvDirectiveValue` — use `path`, a string *or* an array). `value` in an ordinary variable table (`SECRET = { value = "…", redact = true }`) is unaffected (verified on 2026.12.0).
 
 #### `_.path` — Add to PATH
 
@@ -100,7 +100,7 @@ _.file = { path = ".env.json", expand = true }
 _.file = { path = [".env", ".env.local"], find_up = true }   # search config root + parents
 ```
 
-**Format is decided by the extension:** only `.json`, `.yaml`, and `.toml` are structured — **anything else (including `.yml`) is parsed as dotenv**. Globs (`.env.*`) are supported and missing files are skipped. YAML values are read as written (`1.10` stays `1.10`, `02134` keeps its zero). sops/age-encrypted variants work too.
+**Format is decided by the extension:** only `.json`, `.yaml`, and `.toml` are structured — **anything else (including `.yml`) is parsed as dotenv**. Globs (`.env.*`) are supported and missing files are skipped. **Glob rules (2026.11.15, breaking):** `*` stays within one directory and only `**` descends; matches load in name order. A path is a pattern only if it contains `*`, so `.env.{local,test}` names one literal file. A template or `$VAR` may name only the **directory** part — `{{cwd}}/.env.*` works, `env.d/{{env.PROFILE}}*.env` is an error (likewise `env.d/$PROFILE*.env` with `env_shell_expand` on; with it off, `$` is literal). YAML values are read as written (`1.10` stays `1.10`, `02134` keeps its zero). sops/age-encrypted variants work too.
 
 **`find_up`** (bool, default `false`) searches the **config root** and every parent for the file name (an absolute path searches its own dir and parents). Each entry is searched on its own and later entries win; several plain relative names in one `path` list are searched together (closest directory wins; within a directory the later name wins) — names containing a template, `$VAR`, `~`, or an absolute path are searched separately. 🔴 **Changed in 2026.10.16/17:** relative `find_up` now starts at the **config root**, not the cwd — so in **global** config (root `~`) it no longer finds project files. Restore cwd-based search there with `_.file = { path = "{{cwd}}/.env", find_up = true }`.
 
@@ -248,6 +248,8 @@ workstation = ["workstation", "ssh", "pac", "raycast"]
 # ~/.config/mise/miserc.local.toml
 env = ["workstation"]          # loads workstation, ssh, pac, raycast — in that order
 ```
+**Project miserc limits (2026.11.15):** only the first 64 `env` entries and 64 entries of each override-filename list are used, and `env_sets` from all project miserc files together may name 64 environments (overflow ignored with a warning; global, system, `MISE_ENV`, and `-E` are unlimited). Project env names must match `[A-Za-z0-9][A-Za-z0-9_.-]*`. A project miserc's env selection loads **project files only** — not `~/.config/mise/config.<env>.toml` or `/etc/mise` (use `-E`, `MISE_ENV`, or the global miserc). It can't name override filenames with a directory part; override names must end in `.toml` (or be `tool-versions` for the `.tool-versions` list). Project `ignored_config_paths` entries only add — `[]` can't un-ignore inherited ones.
+
 `-E workstation` and `MISE_ENV=workstation` expand the same way, and `{{ mise_env }}` holds the expanded list. A name that isn't a set is a plain environment (`env = ["workstation", "ci"]` works). Sets expand **one level** (a set can't contain a set); an environment listed twice keeps its first position. A project `.miserc.toml` can't define a set named like a system/global set or an environment those select. `mise bootstrap -E workstation --save-env` writes the selection into `miserc.local.toml` (see [bootstrap](bootstrap.md#bootstrap-configuration)).
 
 Only **eight** settings are `.miserc`-settable:
@@ -342,7 +344,19 @@ DB_PASSWORD = { age = { value = "<base64>", format = "zstd" } }
 
 `format` is `raw` or `zstd` (zstd used automatically above ~1KB).
 
-**Decryption identity order:** `MISE_AGE_KEY` → `age.identity_files` → `age.key_file` → `~/.config/mise/age.txt` → SSH identities (`age.ssh_identity_files` plus common defaults).
+**Decryption identity order:** `MISE_AGE_KEY` → `age.identity_files` → `age.key_file` → `~/.config/mise/age.txt` → SSH identities (`age.ssh_identity_files` plus common defaults) → plugin identities (below).
+
+**Hardware-backed keys (2026.11.16).** `AGE-PLUGIN-<NAME>-1…` identity lines in `MISE_AGE_KEY`, `age.identity_files`, or `age.key_file` decrypt through an age plugin — `age-plugin-se` (Secure Enclave/Touch ID, macOS), `age-plugin-tpm` (Linux), or `age-plugin-yubikey`. A plugin runs only for values no software identity can decrypt, and hardware-encrypted values unwrap in one plugin session. mise finds the plugin on `PATH`, then among its installed tools (never through a shim); a missing plugin prints an install hint. A PIN/touch prompt goes to the terminal — with no terminal, decryption fails with a message. Always encrypt to a **software backup recipient** too. Secretive/ECDSA SSH keys can't be age identities, and age can't decrypt through an SSH agent.
+
+```bash
+mise use -g age-plugin-se                       # registry entry (age-plugin-tpm on Linux)
+mise exec -- age-plugin-se keygen --access-control=any-biometry -o ~/.config/mise/se.txt
+mise set --age-encrypt --prompt --age-recipient age1se1… --age-recipient age1…backup DB_PASSWORD
+```
+```toml
+[settings.age]
+identity_files = ["~/.config/mise/age.txt", "~/.config/mise/se.txt"]
+```
 
 **Encryption recipient defaults** (when `--age-encrypt` is used with no explicit recipients): public keys derived from identities in `~/.config/mise/age.txt`, plus keys inferred from SSH private keys with a matching `.pub`. If none are found, the command errors.
 

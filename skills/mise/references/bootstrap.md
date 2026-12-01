@@ -4,7 +4,13 @@
 
 - [[bootstrap] Configuration](#bootstrap-configuration)
   - [Settings Plugins ([bootstrap.settings], Experimental)](#settings-plugins-bootstrapsettings-experimental)
+  - [Git Config ([bootstrap.settings.git])](#git-config-bootstrapsettingsgit)
+  - [SSH Keys and Client Config ([bootstrap.ssh])](#ssh-keys-and-client-config-bootstrapssh)
+  - [Tools for Other Accounts ([bootstrap.tools.<account>])](#tools-for-other-accounts-bootstraptoolsaccount)
+  - [Repeated Resources ([bootstrap.repeat])](#repeated-resources-bootstraprepeat)
 - [Remote Bootstrap over SSH ([bootstrap.remote])](#remote-bootstrap-over-ssh-bootstrapremote)
+  - [Fleet Applies: Parallel, Rolling, Hooks, Forwarded Secrets](#fleet-applies-parallel-rolling-hooks-forwarded-secrets)
+- [Pull Mode (mise bootstrap pull)](#pull-mode-mise-bootstrap-pull)
 - [Declarative Dotfiles ([dotfiles])](#declarative-dotfiles-dotfiles)
 - [Dotfile Groups ([dotfile_groups])](#dotfile-groups-dotfile_groups)
 - [Dotfiles History (mise dot / [history])](#dotfiles-history-mise-dot--history)
@@ -44,6 +50,9 @@ mise bootstrap --from 'git::https://github.com/me/dotfiles.git?ref=v1'   # 2026.
 mise bootstrap unapply ssh --dry-run   # 2026.9.13: remove what a deselected module set up (destructive)
 mise bootstrap plan [--json] [--detailed-exitcode]  # 0 = no changes, 2 = changes, 1 = failure
 mise bootstrap status [--json] [--missing]          # non-zero exit when out of sync
+mise bootstrap status --last-applied [--json]       # 2026.11.16: the last apply's record (null if none)
+mise bootstrap plan --unprivileged                  # 2026.11.16: root-only state shows `unknown (needs sudo)`
+mise bootstrap --force-restart                      # 2026.11.16: skip `restart_when` waits
 mise bootstrap remote [TARGET]…   # apply config to inventory hosts / SSH destinations
 ```
 
@@ -62,7 +71,7 @@ mise bootstrap packages prune --manager brew-cask --force   # 2026.10.21: also s
                                    # install steps, and casks installed before prune metadata existed
 ```
 
-Subcommands: `accounts`, `compose`, `files`, `firewall`, `linux` (`systemd-units`), `macos` (`defaults`, `launchd-agents`), `mise-shell-activate`, `packages` (incl. `where`, `list` alias 2026.10.16), `plan`, `plugins`, `remote`, `repos`, `secrets`, `services` (incl. `remove`), `status` (alias `ls`), **`unapply`** (2026.9.13), `user`. `mise bootstrap dotfiles …` still works but is **hidden** since 2026.10.5 — use **`mise dot …`**. The old spellings `mise bootstrap launchd|systemd|macos-defaults` **warn** (since 2026.10.4, removed **2027.10.4**) — use `macos launchd-agents`, `linux systemd-units`, `macos defaults`.
+Subcommands: `accounts`, `compose`, `files`, `firewall`, `linux` (`systemd-units`), `macos` (`defaults`, `launchd-agents`, `launchd-daemons` 2026.11.15, `command-line-tools` 2026.11.16), `mise-shell-activate`, `packages` (incl. `where`, `list` alias 2026.10.16), `plan`, `plugins`, **`pull`** (2026.11.16), `remote` (incl. `exec`, `status` 2026.11.16), `repos`, `secrets`, `services` (incl. `remove`), `settings` (experimental), **`ssh`** (2026.11.16), `status` (alias `ls`), **`unapply`** (2026.9.13), `user`. `mise bootstrap dotfiles …` still works but is **hidden** since 2026.10.5 — use **`mise dot …`**. The old spellings `mise bootstrap launchd|systemd|macos-defaults` **warn** (since 2026.10.4, removed **2027.10.4**) — use `macos launchd-agents`, `linux systemd-units`, `macos defaults`.
 
 **Modules and `mise bootstrap unapply` (2026.9.13).** A *module* is a configuration environment — `~/.config/mise/config.<name>.toml` (or `mise.<name>.toml` in a bootstrap project) — selected per machine via `~/.config/mise/miserc.local.toml` `env = ["ssh", "gpg"]` (replaces a shared `miserc.toml` list and stays local under `--adopt`) or `mise -E ssh,gpg bootstrap` (replaces the selection for one run) (per-host `mise_env` for remotes). Later envs in the list win for the same key. To retire one: remove it from `env`, **keep its file on disk**, then:
 
@@ -73,31 +82,32 @@ mise bootstrap unapply ssh gpg --yes
 
 Removal is planned from the current config *with vs. without* the named envs (not from run history): managed files, directories, user services, systemd user units, and dotfile entries/edits it contributed are removed, unless still declared elsewhere (an `absent` declaration does not protect). Changed targets are skipped unless `--force`; dirs are removed only if empty. Packages, repos, and Compose projects need separate cleanup (the output says how); system services are out of scope. `mise bootstrap plan --json` reports `origin.config` / `origin.environment` per resource.
 
-`--only` / `--skip` are mutually exclusive, repeatable or comma-separated. Parts: `accounts`, `plugins`, `packages`, `files`, `services`, `firewall`, `compose`, `repos`, `dotfiles`, `mise-shell-activate`, `macos-defaults`, `macos-launchd-agents`, `linux-systemd-units`, `user`, `tools`, `settings` (2026.11.8), `task`, `final-hook`. The short aliases `shell`, `defaults`, `launchd`, `systemd` **warn** since 2026.10.4 (removed **2027.10.4**).
+`--only` / `--skip` are mutually exclusive, repeatable or comma-separated. Parts: `accounts`, `plugins`, `packages`, `files`, `ssh` (2026.11.16), `services`, `firewall`, `compose`, `repos`, `dotfiles`, `mise-shell-activate`, `macos-defaults`, `macos-launchd-agents`, `macos-launchd-daemons` (2026.11.15), `linux-systemd-units`, `user`, `tools`, `settings` (2026.11.8), `task`, `final-hook`. The short aliases `shell`, `defaults`, `launchd`, `systemd` **warn** since 2026.10.4 (removed **2027.10.4**).
 
-**Execution order (21 steps — `https://mise.jdx.dev/bootstrap.html#how-it-runs`):**
+**Execution order (22 steps — `https://mise.jdx.dev/bootstrap.html#how-it-runs`):**
 
-1. `accounts` — `[bootstrap.users]` / `[bootstrap.groups]` (Linux)
+1. `accounts` — `[bootstrap.users]` / `[bootstrap.groups]` (Linux, and macOS since 2026.11.16)
 2. `plugins` — vfox plugins acting as package managers
 3. `files` with `phase = "pre-packages"`
 4. `packages` — `pre-packages` hook → `[bootstrap.apt.sources]` / `[bootstrap.dnf.repos]` → built-in-manager entries → `post-packages` hook
-5. remaining `files` / `directories`
+5. remaining `files` / `directories`, then `ssh` — `[bootstrap.ssh]` (2026.11.16)
 6. `services` (except user services with `requires_tools = true`)
-7. `firewall` — `[bootstrap.linux.firewall]`
+7. `firewall` — `[bootstrap.linux.firewall]` / `[bootstrap.macos.firewall]` (2026.11.16)
 8. `compose` — Docker Compose projects
 9. `repos` — `[bootstrap.repos]` git checkouts
 10. `dotfiles` — `[dotfiles]` / `[dotfile_groups]` (same as `mise dot apply`)
 11. `mise-shell-activate` — shell rc activation snippets
 12. `macos-defaults` (`[bootstrap.settings.macos.*]`, incl. `login_items`)
 13. `macos-launchd-agents`
-14. `linux-systemd-units`
-15. `user` — `[bootstrap.user]` login shell
-16. `tools` — `mise install`
-17. plugin `packages` (if any package comes from a plugin manager, the `post-packages` hook runs **here** instead of after step 4)
-18. `settings` — `[bootstrap.settings.<plugin>]` through settings plugins (2026.11.8, experimental — see [Settings Plugins](#settings-plugins-bootstrapsettings-experimental))
-19. user `services` with `requires_tools = true` (runs even with `--skip tools`)
-20. `task` — `mise run bootstrap` (if defined; in a monorepo, the root's `//:bootstrap` task, 2026.11.11)
-21. `final-hook` — `[bootstrap.hooks.final]`
+14. `macos-launchd-daemons` (2026.11.15)
+15. `linux-systemd-units`
+16. `user` — `[bootstrap.user]` login shell
+17. `tools` — `mise install`, plus `[bootstrap.tools.<account>]` (2026.11.16)
+18. plugin `packages` (if any package comes from a plugin manager, the `post-packages` hook runs **here** instead of after step 4)
+19. `settings` — `[bootstrap.settings.git]` and `[bootstrap.settings.<plugin>]` through settings plugins (2026.11.8, experimental — see [Settings Plugins](#settings-plugins-bootstrapsettings-experimental))
+20. user `services` with `requires_tools = true` (runs even with `--skip tools`)
+21. `task` — `mise run bootstrap` (if defined; in a monorepo, the root's `//:bootstrap` task, 2026.11.11)
+22. `final-hook` — `[bootstrap.hooks.final]`
 
 The secrets preflight also covers `[dotfiles]` `mode = "template"` entries. Bootstrap offers to install `git` and `ssh` before cloning on a fresh machine (2026.10.6). History checkpoints are recorded only when at least one file is tracked or history already exists.
 
@@ -155,6 +165,10 @@ version = "1.2.3"
 url = "https://example.com/Example-{{version}}.dmg"
 sha256 = "…"
 artifact = "Example.app"
+
+# 2026.11.15: a macos-app from an official Homebrew cask — no brew binary or prefix needed. `.app` bundles
+# only; needs a published checksum and no dependencies; can't combine with version/url/sha256/artifact
+"macos-app:figma" = { cask = "figma", os = "macos" }
 
 # Table form with version + [tools]-style os selectors (2026.8.4+).
 # Platform-incompatible packages surface as unavailable instead of aborting the run.
@@ -237,11 +251,17 @@ block = """
 127.0.0.1 api.local
 """
 # 2026.11.10: `permissions` is accepted as another name for `mode` on files/directories (set only one)
+# 2026.11.16: `owner`/`group` also take a numeric ID ("450"); existence is checked when the files step
+# runs, so accounts created by [bootstrap.users], packages, or pre-packages hooks work
 
-# Linux accounts — converge BEFORE the files that reference them; UID/GID collisions fail closed
+# Accounts (Linux; macOS since 2026.11.16 via dscl/dseditgroup) — converge BEFORE the files that
+# reference them; UID/GID collisions fail closed
 [bootstrap.users.deploy]
 groups = ["docker", "www-data"]
 state = "present"                   # or "absent"
+# macOS: uid/gid REQUIRED on create (below 500 is Apple's; an existing account's ID is never changed);
+# `hidden = true` (macOS only); new accounts have no password, aren't admins, home /var/empty if unset;
+# system, exclusive_groups, move_home, remove_home are errors on macOS
 
 [bootstrap.groups.deploy]
 state = "present"
@@ -298,6 +318,14 @@ default_incoming = "deny"
 default_outgoing = "allow"
 # allow_lockout = true              # required to set default-deny with no covering allow rule
 # exclusive = true                  # remove undeclared rules (default: preserve them)
+
+# 2026.11.16: macOS application firewall (socketfilterfw); shares `mise bootstrap firewall status|apply`
+[bootstrap.macos.firewall]
+state = "enabled"                   # enabled | disabled
+# block_all / stealth_mode / allow_signed / allow_signed_downloaded: left alone when omitted
+allow_lockout = false               # over SSH, settings that would block Remote Login are refused unless true
+[bootstrap.macos.firewall.apps]
+"/opt/homebrew/bin/node" = "allow"  # allow | block | absent
 
 [[bootstrap.linux.firewall.rules]]
 name = "https"
@@ -356,6 +384,38 @@ key = "AppleShowAllFiles"
 value = true
 # host = "currentHost"
 # path = "~/Library/Preferences/com.example.plist"
+# scope = "system"                # 2026.11.16: /Library/Preferences via sudo (default "user";
+                                   # can't combine with host = "currentHost")
+
+# 2026.11.16: macOS host settings (applied in the macos-defaults step; https://mise.jdx.dev/bootstrap/macos-host.html)
+[bootstrap.settings.macos.power]   # keys are `pmset -a` settings; bools become 1/0
+sleep = 0
+autorestart = true
+[bootstrap.settings.macos.spotlight]
+indexing = false                   # sudo mdutil -a -i off — machine-wide
+[bootstrap.settings.macos.expect]  # CHECK-ONLY: after applying everything else the run fails with fix steps
+filevault = false                  # (plan --detailed-exitcode fails too; a dry run only warns)
+auto_login = true                  # user name | true (the bootstrapping user) | false
+screen_lock = false
+
+# 2026.11.16: headless Command Line Tools install via softwareupdate, before package-manager plugins and
+# system packages; ignored off macOS; `--skip packages` skips it.
+# mise bootstrap macos command-line-tools status [--missing] [--json] | apply [-n]
+[bootstrap.macos]
+command_line_tools = true
+
+# 2026.11.16: restart_when on [bootstrap.services], systemd units (not timers), launchd agents/daemons —
+# wait before a restart until the command succeeds (sh -c, output discarded). Defaults: timeout 15m,
+# interval 10s, on_timeout "fail" (or "skip" → stays pending until the next apply). A bare string works.
+# restart_when = { run = "! pgrep -f Runner.Worker", timeout = "15m", interval = "10s", on_timeout = "skip" }
+
+# 2026.11.15: system LaunchDaemons — same keys as agents (absolute paths; ~ not expanded) plus
+# user, group (names), requires_paths. /Library/LaunchDaemons/dev.mise.<name>.plist, root:wheel 0644.
+# The `user` must exist before apply; `unapply` doesn't remove daemons.
+# mise bootstrap macos launchd-daemons status [--json] [--missing] | apply [-n] [-y] [--force-restart]
+[bootstrap.macos.launchd.daemons.ci-runner]
+program = "/opt/ci/run.sh"
+user = "ci"
 
 # Services (launchd on macOS, systemd on Linux) — launchd agents STAY under [bootstrap.macos]
 [bootstrap.macos.launchd.agents.my-sync]
@@ -441,7 +501,7 @@ run = "gh auth status || gh auth login"
 
 Declarative steps converge idempotently; the `bootstrap` **task runs every invocation** (write it to be idempotent). Hooks stop bootstrap on failure and run in the current process environment. Unpinned `[bootstrap.repos]` entries are never pulled by a plain apply — use `mise bootstrap repos update` for the explicit fetch + fast-forward. Switching a systemd unit name between service and timer stops/disables/removes the stale sibling.
 
-**More bootstrap behavior:** `mise bootstrap --self-update` updates mise first, then re-runs bootstrap with the new binary (2026.11.11) · `mise bootstrap plan` lists repositories (`create`/`update`/`unchanged`/`unknown`) and hooks (a `run` action) (2026.11.8) · `mise bootstrap packages prune` keeps runtime dependencies of declared formulae, and third-party-tap formulae pour tap bottles and download from private GitHub releases (2026.11.11) · brew source builds start from a clean environment (2026.11.8) · `[bootstrap.users]` / `[bootstrap.groups]` are not labelled experimental (schema, 2026.11.13).
+**More bootstrap behavior:** `mise bootstrap --self-update` updates mise first, then re-runs bootstrap with the new binary (2026.11.11; skipped by `--dry-run`, and a failed update fails the apply) · `mise bootstrap status --last-applied` reads `/var/db/mise/bootstrap/last-applied.json` (macOS), `/var/lib/mise/bootstrap/last-applied.json` (Linux), or `$MISE_STATE_DIR/bootstrap/last-applied.json` — mise version, time, user, envs, config hash, parts, source commit, per-kind counts (2026.11.16) · hook `exec()` is disabled in dry runs · `mise bootstrap plan` lists repositories (`create`/`update`/`unchanged`/`unknown`) and hooks (a `run` action) (2026.11.8) · `mise bootstrap packages prune` keeps runtime dependencies of declared formulae, and third-party-tap formulae pour tap bottles and download from private GitHub releases (2026.11.11) · brew source builds start from a clean environment (2026.11.8) · `[bootstrap.users]` / `[bootstrap.groups]` are not labelled experimental (schema, 2026.11.13).
 
 #### Settings Plugins (`[bootstrap.settings]`, Experimental)
 
@@ -465,6 +525,75 @@ mise bootstrap settings apply [--dry-run]
 - `mise bootstrap status` and `plan` **don't check settings yet** — use `settings status` for drift.
 - `[bootstrap.settings.macos]` is **built in** (not a plugin; no plugin may be named `macos`) and holds the macOS preferences applied by the `macos-defaults` part.
 
+#### Git Config (`[bootstrap.settings.git]`)
+
+Added **2026.11.15**, **stable** (built in, unlike settings plugins; `git` is a reserved plugin name). Sets individual keys in your **global** Git config during the `settings` step; `git` comes from `PATH` or global `[tools]`. Docs: `https://mise.jdx.dev/bootstrap/git-config.html`.
+
+```toml
+[bootstrap.settings.git]
+init.defaultBranch = "main"
+pull.rebase = true
+safe.directory = ["/srv/app"]          # arrays set multi-valued keys; [] removes the key
+
+[bootstrap.settings.git.url."git@github.com:"]
+insteadOf = "https://github.com/"
+```
+
+```bash
+mise bootstrap settings status git [--missing]
+mise bootstrap settings apply git --dry-run
+```
+
+Keys that look like credentials print as `(hidden)`.
+
+#### SSH Keys and Client Config (`[bootstrap.ssh]`)
+
+Added **2026.11.16** (Linux and macOS; part `ssh`, after files). Docs: `https://mise.jdx.dev/bootstrap/ssh.html`.
+
+```toml
+[bootstrap.ssh.authorized_keys.deploy]          # per account
+keys = ["ssh-ed25519 AAAA… ops@example"]
+key_files = ["keys/ops.pub"]                     # relative to the declaring config, or ~/
+mode = "ensure"                                  # ensure (add missing) | exact (replace the file)
+
+[bootstrap.ssh.config."github.com"]
+user = "git"
+identity_agent = "1password"                     # path | "none" | "SSH_AUTH_SOCK" | "secretive" (macOS) | "1password"
+identities_only = true
+# also: hostname, port, identity_file, os
+```
+
+- `mode = "exact"` backs the old file up as `authorized_keys.mise-backup-<ts>` and has a **lockout guard**: over SSH/sudo it refuses to drop the session's own key unless you run `mise bootstrap ssh apply --force` (a full `mise bootstrap` has no override; a dry run only warns). `.ssh` is 0700, `authorized_keys` 0600.
+- Client config is written between `# >>> mise:ssh >>>` / `# <<< mise:ssh <<<` markers ending in `Match all`; `Host *` entries go last. A symlinked `~/.ssh/config` is refused.
+- `mise bootstrap ssh status [--json] [--missing]` · `mise bootstrap ssh apply [-n] [-y] [--force]`.
+
+#### Tools for Other Accounts (`[bootstrap.tools.<account>]`)
+
+Added **2026.11.16** (Linux and macOS). Installs tools **as another account** in the `tools` step — via sudo, in a clean environment, from `/`, with `--no-config`. The mise binary must be runnable by that account; status shows an `account-tool` row.
+
+```toml
+[bootstrap.tools.ci]
+tools = { node = ["22", "24"], "rust[profile=minimal]" = "stable" }
+env = { CARGO_HOME = "/opt/ci/cargo" }   # can't set HOME, USER, or LOGNAME
+```
+
+#### Repeated Resources (`[bootstrap.repeat]`)
+
+Added **2026.11.16**. Stamps out N copies of resources from one template. Docs: `https://mise.jdx.dev/bootstrap/repeat.html`.
+
+```toml
+[bootstrap.repeat.runners]
+for_each = "{{ bootstrap.host.vars.runners | default(value=1) }}"   # N, an array, or a template rendering a number or JSON array
+
+[bootstrap.repeat.runners.macos.launchd.daemons."ci.runner-{{ repeat.item }}"]
+program = "/opt/ci/r-{{ repeat.item }}/run.sh"
+user = "ci"
+```
+
+- `for_each = N` gives items `1..N` (`0` = none); an array iterates its values; a template must render a whole number or a JSON array (`| json_encode()`). At most **1000** copies per block. Variables: `repeat.item`, `repeat.index` (from 0), `repeat.name`; `exec()` is unavailable.
+- Allowed sub-sections: `files`, `directories`, `users`, `groups`, `tools`, `services`, `compose`, `repos`, `macos.launchd.agents`/`daemons`, `linux.systemd.units`. Every key and string is rendered (not `uid` or booleans); `files` `content`/`block` follow the `template = true` rule.
+- Every copy needs a **unique key**; an entry written outside the block wins over a copy with the same key. **Lowering the count leaves the old resources in place.**
+
 ### Remote Bootstrap over SSH (`[bootstrap.remote]`)
 
 Added **2026.8.2**, extended through 2026.8.11. mise archives and stages your project on each target, provisions a compatible mise binary, runs bootstrap with forwarded flags, then cleans up staging.
@@ -486,7 +615,8 @@ identity_file = "~/.ssh/id_ed25519"
 tags = ["web", "prod"]
 ssh_options = ["StrictHostKeyChecking=yes"]
 # per-host overrides: source, mise_env, copy_links, copy_link, exclude,
-#                     install_mise, mise_bin, remote_mise, bootstrap_command
+#                     install_mise, mise_bin, remote_mise, bootstrap_command, vars, health_check
+vars = { runners = 4 }              # 2026.11.15: merged key by key over [bootstrap.remote] vars
 ```
 
 ```bash
@@ -504,6 +634,73 @@ mise bootstrap remote --prompt-secrets --keep-staging
 **Binary provisioning is fail-closed.** mise detects each target's OS, architecture, and Linux libc (glibc vs musl); when the local binary is incompatible it downloads the matching raw executable for the *same release* from GitHub with **minisign-verified checksums**. Custom or debug builds refuse to guess and require an explicit `mise_bin`, `remote_mise`, or `bootstrap_command`.
 
 `--only` / `--skip` accept the same part names as local bootstrap. Other flags: `--connect-timeout`, `--force-dotfiles`, `--update`, `-y/--yes`, `-i/--identity-file`, `--port`, `--ssh-option`, `--bootstrap-command`, `--adopt`, `--source`, `--exclude`, `--copy-link(s)`, `--remote-mise`, `--mise-bin`, `--no-install-mise`, and the `--github-relay-*` flags (see [`mise ssh`](dev-tools.md#cli-commands-for-tools)). Since 2026.11.8 `mise bootstrap remote` refuses to archive `$HOME` or `/` and stops above 512 MiB or 100,000 files (`--yes` skips the checks).
+
+**Per-host templates (2026.11.15):** every bootstrap template can read `{{ bootstrap.host.name }}`, `.host`, `.hostname`, `.user`, `.port`, `.tags`, `.remote`, and `.vars.<key>` (top-level `[bootstrap.remote] vars` are defaults; a host's `vars` override key by key), so one config can differ per host. The host entry is also in `MISE_BOOTSTRAP_HOST` as JSON. Remote hosts ignore `[bootstrap.remote]` themselves (a host never bootstraps other hosts). Hooks and tasks start in the 0700 staging directory, so `sudo -u other …` fails there — `cd /` first in a hook, or set `dir = "/"` on the task.
+
+#### Fleet Applies: Parallel, Rolling, Hooks, Forwarded Secrets
+
+Added **2026.11.16**. Docs: `https://mise.jdx.dev/bootstrap/remote.html`.
+
+```bash
+mise bootstrap remote --all --parallel 8 --max-failures 2   # --fail-fast = --max-failures 1; SSH BatchMode=yes when >1
+mise bootstrap remote --tag prod --rolling --batch-size 2 \
+  --health-check-local './check.sh "$MISE_REMOTE_HOST"'      # also --health-check-host/-timeout/-interval, --no-rolling
+mise bootstrap remote --ask-sudo-password                   # or --sudo-askpass '<cmd>' (sh -c per host; first line = password)
+mise bootstrap remote status --all [--json] [--no-fail]     # reachability, mise versions, last apply, drift (exit 1 on drift/unreachable)
+mise bootstrap remote exec --tag web [--sudo] [-t] [--parallel N] -- systemctl status nginx   # nothing uploaded; host needs no mise
+```
+
+With several hosts, output lines are prefixed `host | ` and a results table shows ok/failed/skipped/unhealthy, duration, and changes. `remote status` takes drift from `mise bootstrap plan --unprivileged` on each host (`-j/--jobs`, default 4; `--timeout`, default 600s).
+
+```toml
+[bootstrap.remote.rollout]          # present ⇒ rolling by default; stops at the first failed/unhealthy batch
+batch_size = 1
+health_check = { local = "./check.sh \"$MISE_REMOTE_HOST\"", timeout = "10m", interval = "15s" }  # defaults 5m (max 7d) / 10s
+
+[bootstrap.remote.hosts.mac2]
+health_check = { host = "launchctl print system/dev.mise.ci-runner | grep -q running" }  # replaces the rollout check
+
+[bootstrap.remote.hooks]            # run on the CONTROLLER, not the hosts ([bootstrap.hooks] run on hosts)
+pre-run = "echo starting"
+post-host = { run = "./notify.sh", description = "Notify" }   # phases: pre-run, pre-host, post-host, post-run
+```
+
+- A rolling apply ignores `--parallel`, `--max-failures`, and `--fail-fast`; `--dry-run` prints the order and checks without running them.
+- Controller hooks see `MISE_BOOTSTRAP_REMOTE_{PHASE,HOSTS,HOST,DESTINATION,TAGS,OUTCOME,ERROR,FAILED_HOSTS,SKIPPED_HOSTS}`; Ctrl-C gives a hook 10s; `MISE_NO_HOOKS` and safe mode skip them.
+
+**Forwarded secrets** — `[bootstrap.secrets]` values normally stay on the controller; forward them per host:
+
+```toml
+[bootstrap.secrets]
+runner_token = "ACTIONS_RUNNER_INPUT_TOKEN"
+
+[bootstrap.remote.forward]
+cache_token = true                         # true (from the local env) | { command = "…" } | false
+
+[bootstrap.remote.forward.runner_token]
+command = "gh api -X POST repos/o/r/actions/runners/registration-token --jq .token"   # once per host; MISE_BOOTSTRAP_REMOTE_HOST set
+```
+
+Values are capped at 64 KiB; `PATH`, `IFS`, `HOME`, `MISE_ENV`, `MISE_NO_CONFIG`, `LD_*`, and `DYLD_*` can't be targets; a host running an older mise is refused; `--dry-run` sends nothing.
+
+### Pull Mode (`mise bootstrap pull`)
+
+Added **2026.11.16** (`--user` fixed in 2026.12.0). Instead of pushing with `bootstrap remote`, each host runs a root **LaunchDaemon** (macOS) or **systemd timer** (Linux) that fetches a pinned repo/ref and applies it with `mise bootstrap --yes`. Docs: `https://mise.jdx.dev/bootstrap/pull.html`.
+
+```bash
+sudo mise bootstrap pull install --repo https://github.com/acme/fleet.git \
+  --allowed-signers /etc/mise/allowed_signers --ref main -E server --interval 30m
+#   also: --mise-bin PATH, --user NAME, --self-update, --dir DIR (MISE_BOOTSTRAP_PULL_DIR), --no-service, -n
+mise bootstrap pull status [--json]          # no root needed
+sudo mise bootstrap pull run [--force]       # apply now (--force retries after a failure)
+sudo mise bootstrap pull uninstall [--purge]
+```
+
+- **Signed, fast-forward only.** A run applies only an **SSH-signed** commit (checked against the `allowed_signers` file — git's `gpg.ssh.allowedSignersFile` format, e.g. `ops@x namespaces="git" ssh-ed25519 AAAA…`) that **descends from the last good one** — no rollback. GPG-signed GitHub web merges are refused. Needs git ≥ 2.34, OpenSSH ≥ 8.8, and macOS or Linux with systemd.
+- **On failure** it exits 1, re-checks out the last good commit, and backs off (doubling, up to 1 day); a new commit is tried at once. Runs time out after 4h.
+- **Root-owned inputs:** the mise binary and every directory above it must be root-owned (`~/.local/bin/mise` fails); a local `--repo` path must be root's; private repos use root's git credentials.
+- **`--user <account>`** runs the user-level parts (brew/brew-cask, per-user defaults and login items, LaunchAgents, dotfiles, shell activation, repos, tools) as that account (sets `SUDO_USER`/`SUDO_UID`/`SUDO_GID`, `MISE_BOOTSTRAP_USER`, and puts a `sudo` wrapper first on PATH). **`--self-update`** runs `mise bootstrap --self-update` per applied commit (needs a release-binary mise, not Homebrew's).
+- State lives in `/var/db/mise/bootstrap-pull` (macOS) or `/var/lib/mise/bootstrap-pull` (Linux): `pull.toml`, `state.json`, `last-applied.json`, `pull.log` (rotated at 4 MiB), `checkout/`.
 
 ### Declarative Dotfiles (`[dotfiles]`)
 
@@ -737,6 +934,8 @@ mise dot files ~/.config                      # 2026.11.5: each file's state —
 
 **Nested repositories (2026.9.13):** a directory containing `.git` inside a tracked directory is skipped and reported — track its root explicitly to save its working files (`.git` is always excluded).
 
+**Cache directories (2026.11.15):** a directory holding a valid `CACHEDIR.TAG` is never read or saved; once a save reads 1,000+ files from such directories mise suggests `mise dot exclude node_modules`. `mise dot track`/`add` write to `write_targets.dotfiles`. Files changed together autosave as one checkpoint, and a repeat autosave of the same files replaces the newest unsynced automatic checkpoint (under 5 minutes old).
+
 An ordinary `save` with no changes creates no commit; supplying `--description`, `--label`, or `--task` creates a checkpoint anyway. `save` **fails** if it can't save anything (Git missing, history disabled, path untracked) — use `--best-effort` in scripts to warn and continue.
 
 **The watcher** is a background service saving changes made by any editor or command — a systemd user service on Linux, a LaunchAgent on macOS, a Scheduled Task on Windows:
@@ -793,6 +992,7 @@ mise dot pull [--keep-local-all]               # restore incoming tracked paths 
 [history]
 exclude = ["**/*.log", "!important.log"]       # last matching rule wins; a !glob re-includes inside an
                                                # excluded dir — but cannot override a per-entry `exclude`
+git_name = "{hostname}"                        # 2026.11.15: author name (default "mise <mise@localhost>")
 git_email = "mise@{hostname}"                  # 2026.9.17: author/committer for saves, autosaves, merges
                                                # ({hostname} expands per machine; default mise@localhost)
 
