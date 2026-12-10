@@ -12,6 +12,7 @@ Update the mise plugin's skill (SKILL.md and its reference files) by crawling th
 3. Launch 6 parallel research agents — 5 documentation crawlers plus 1 release-notes auditor
 4. After all agents return, consolidate findings into the skill files
 5. Run the `mise run lint` task to validate the result
+6. Release: bump the plugin version, refresh the README, commit, fast-forward `master`, push, and tag (see [Release](#release))
 
 ## Research Agents
 
@@ -116,6 +117,7 @@ Everything else lives in `skills/mise/references/`, one file per topic. Each fil
 | `settings.md` | Configuration and Settings — file hierarchy, key settings reference, min_version, automatic env vars |
 | `deps.md` | Dependency Preparation (`[deps]`) |
 | `monorepo.md` | Monorepo Tasks and Workspace Graph |
+| `agent-skills.md` | Agent Skills — `mise skills` linking, skill settings, declared `[skills]`, locking |
 | `deprecations.md` | Deprecation Calendar — removal versions taken from mise's source |
 
 Suffix a section title with "(Experimental)" while its feature is experimental, and drop the suffix when the feature stabilizes.
@@ -140,5 +142,33 @@ Suffix a section title with "(Experimental)" while its feature is experimental, 
 ## Validation
 
 After writing the file, run `mise run lint` to validate the structure. Fix any issues it reports.
+
+## Release
+
+Invoking this command authorizes these git steps, including the pushes. Stop and report instead of forcing anything if a step fails.
+
+1. **Bump the version.** The new version is the next minor of `.version` in `.claude-plugin/plugin.json` (`2.17.0` → `2.18.0`) unless `$ARGUMENTS` names one. Run `mise run update:version <version>`, which updates `plugin.json` and `marketplace.json`.
+2. **Refresh the README.** Update `README.md` so that its Overview bullets, Features list, and What's Covered table describe the new mise and usage-lib versions:
+   - add each new feature or reference file;
+   - correct stale numbers, such as the lockfile revision, bootstrap step count, usage-lib version, and settings count;
+   - fix any example that the skill now marks as wrong. Probe the fixed example with the live binary.
+
+   Run `mise run update:readme` until it reports no drift. Its counts cover `plugin.json` too.
+3. **Commit on a branch.** First run `git fetch origin`. If `origin/master` is ahead of local `master`, update local `master` with `git switch master && git merge --ff-only origin/master`. Then create the branch with `git switch -c skill-update-<version>`. Make two commits in the repo's existing style. Before committing, check the diff and messages for planning-tool identifiers. Don't add co-author trailers.
+   - `feat: update skill to v<version> with refreshed mise documentation` — `skills/mise/` and `.claude-plugin/`. The body names the new and baseline mise versions and the bundled usage-lib version, then lists new reference files, corrections, and new coverage.
+   - `docs(readme): refresh feature list and What's Covered table for mise <mise version>` — `README.md` only.
+4. **Fast-forward and push `master`.**
+   ```bash
+   git switch master
+   git merge --ff-only skill-update-<version>   # if this fails: git rebase master skill-update-<version>, then retry
+   git push origin master                       # never force-push master
+   git branch -d skill-update-<version>
+   ```
+5. **Tag and push the tag.** Create an annotated tag on the release commit (`master`'s HEAD). Its version must match `.claude-plugin/plugin.json`.
+   ```bash
+   git tag -a v<version> -m "v<version>: skill verified against mise <mise version> and usage-lib <usage-lib version>"
+   git push origin v<version>
+   ```
+   Don't create a GitHub release unless `$ARGUMENTS` asks for one.
 
 $ARGUMENTS
