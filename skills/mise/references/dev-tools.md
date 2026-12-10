@@ -22,7 +22,7 @@
 
 ### Backends Overview
 
-mise supports **19 backends** plus custom backend plugins (`mise backends ls` on 2026.12.0: aqua, asdf, cargo, conda, core, dotnet, forgejo, gem, github, gitlab, go, http, npm, **packslip**, **pypi**, s3, **spinel**, spm, vfox — `pipx` is an alias of `pypi`, not listed). **ubi was removed in 2026.11.15** and pkgx in 2026.9.13; spinel was added in 2026.10.2 (experimental). The registry assigns tools to backends by an **acceptance-tier** preference order — prefer the highest tier available for a given tool:
+mise supports **19 backends** plus custom backend plugins (`mise backends ls` on 2026.12.6: aqua, asdf, cargo, conda, core, dotnet, forgejo, gem, github, gitlab, go, http, npm, **packslip**, **pypi**, s3, **spinel**, spm, vfox — `pipx` is an alias of `pypi`, not listed). **ubi was removed in 2026.11.15** and pkgx in 2026.9.13; spinel was added in 2026.10.2 (experimental). The registry assigns tools to backends by an **acceptance-tier** preference order — prefer the highest tier available for a given tool:
 
 | Tier | Backends | When chosen |
 |------|----------|-------------|
@@ -85,7 +85,7 @@ mise backends switch            # every configured tool whose locked backend was
 mise backends switch hk@1.58.1  # one tool/version
 mise backends switch -n         # dry run;  -g = the global config's lockfile
 ```
-`switch` moves the lock entries to the new backend at the **same versions**, relocks every platform (new URLs/checksums), and reinstalls; if any relock fails, every changed lockfile is restored.
+`switch` moves the lock entries to the new backend at the **same versions**, relocks every platform (new URLs/checksums), and reinstalls; if any relock fails, every changed lockfile is restored. A tool whose new registry backend is an `aqua:` recipe that doesn't support this platform is skipped (naming it errors and nothing is switched; 2026.12.x).
 
 **Registry override** per tool (SHOUTY_SNAKE_CASE; `my-tool` → `MISE_BACKENDS_MY_TOOL`):
 ```bash
@@ -297,6 +297,7 @@ The project **must publish Packslip manifests** — this backend never infers in
 | `prerelease` | `false` | Include prerelease versions |
 | `trust` | configured stampers | `"vendor"` exempts this tool from stamp requirements |
 | `allow_unlogged` | `false` | Accept key-signed bundles without transparency-log evidence |
+| `trusted_root` | Sigstore public root | **2026.12.6.** Absolute or `~/` path of a Sigstore `trusted_root.json` for a vendor on a **private Sigstore instance** (`packslip create --signing-config`); used for the artifacts and the vendor release list (stamps are still checked against the public root); the signer pin still decides who may sign. In safe mode it counts only on a global/system `[tools]` entry — any other root makes mise refuse the tool: `"packslip:github.com/acme/internal-tool" = { version = "latest", trusted_root = "/etc/acme/sigstore/trusted_root.json" }` |
 | `ignore_requirements` | `false` | Install despite confirmed host requirement failures (keeps the GNU build instead of falling back to musl) |
 
 ```toml
@@ -399,6 +400,7 @@ Honors `minimum_release_age` via uv `--exclude-newer` (needs uv ≥ 0.2.22) or p
 | Option | Since | Notes |
 |--------|-------|-------|
 | `libc` | 2026.9.16 | `"glibc"` \| `"gnu"` \| `"musl"` — **strict** asset selection on Linux (no fallback to the other libc). Overrides the global `libc` setting, but not a musl host or a `linux-*-musl` lock platform. Recorded in the lockfile; already-installed versions keep their build until `mise install --force`. A registry template var literally named `libc` must be passed as `vars.libc`. |
+| `rename_exe` | 2026.12.6 | Expose an executable under another name: a string renames the only executable (`"aqua:helm/helm" = { version = "3", rename_exe = "helm3" }`); a table maps an exe name or glob to a new name (`{ "kubectl-*" = "k" }`), unmatched exes keep theirs. The new name must be a plain filename; collisions fail the install; on Windows names match with or without `.exe`. The old file stays when the package still uses it — combine with `symlink_bins` to hide it. `mise install --force` applies a changed value |
 | `slsa_signer_identity` + `slsa_signer_issuer` | 2026.10.0 | Replace the registry's SLSA signer (both required, non-empty; identity supports aqua's `{{.Version}}`). Don't enable SLSA where the registry has no `slsa_provenance`. |
 
 ```toml
@@ -471,7 +473,7 @@ macos-arm64 = { asset_pattern = "gh_*_macOS_arm64.tar.gz" }
 
 **Asset autodetection** skips `.deb`, `.rpm`, `.whl`, and `.gem` assets (the last two since 2026.11.3); an explicit `asset_pattern` can still select them. `asset_pattern` is a **glob** — one that looks like a regex and matches nothing errors with a hint to use `matching_regex`.
 
-**Tool options:** `asset_pattern` (must match the **whole** asset name; shortest match wins), `additional_asset_patterns`, `matching`, `matching_regex`, `version_prefix` (default: strip a leading `v`, and on GitHub also a repo-name prefix like `tectonic@0.15.0`; `version_prefix = ""` keeps tags verbatim), `version_regex` (2026.10.20 — a Rust regex the **raw tag** must match to be listed, resolved, or installed; it matches anywhere, so anchor it: `version_regex = '^(v\d+\.\d+\.\d+|nightly)$'`; with `version_prefix`, a tag needs both; an invalid pattern is a hard error), `platforms` (per-platform `asset_pattern`/`additional_asset_patterns`/`url`/`checksum`/`size`/`bin`/`bin_path`/…), `strip_components`, `bin`, `rename_exe`, `bin_path`, `filter_bins`, `format` (force archive type: `tar.gz`, `zip`, `7z`, `raw`, …), `checksum`, `size`, `no_app`, `api_url`, `prerelease`, `libc` (2026.11.10 — `"glibc"`/`"gnu"`/`"musl"`, strict asset selection on Linux, also on gitlab/forgejo: `"github:jdx/fnox" = { version = "latest", libc = "musl" }`), `version_order` (incl. `"published_at"`), `github_attestations`, and **`slsa_signer_identity`** (Tera — `{{ version }}`) + **`slsa_signer_issuer`** (2026.9.16; without both, SLSA is skipped; with `locked_verify_provenance` a missing signer is an error).
+**Tool options:** `asset_pattern` (must match the **whole** asset name; shortest match wins), `additional_asset_patterns`, `matching`, `matching_regex`, `version_prefix` (default: strip a leading `v`, and on GitHub also a repo-name prefix like `tectonic@0.15.0`; `version_prefix = ""` keeps tags verbatim), `version_regex` (2026.10.20 — a Rust regex the **raw tag** must match to be listed, resolved, or installed; it matches anywhere, so anchor it: `version_regex = '^(v\d+\.\d+\.\d+|nightly)$'`; with `version_prefix`, a tag needs both; an invalid pattern is a hard error), `platforms` (per-platform `asset_pattern`/`additional_asset_patterns`/`url`/`checksum`/`size`/`bin`/`bin_path`/…), `strip_components`, `bin`, `rename_exe`, `bin_path`, `filter_bins`, `format` (force archive type: `tar.gz`, `zip`, `7z`, `raw`, …), `checksum`, `size`, `no_app`, `api_url`, `prerelease`, `libc` (2026.11.10 — `"glibc"`/`"gnu"`/`"musl"`, strict asset selection on Linux, also on gitlab/forgejo: `"github:jdx/fnox" = { version = "latest", libc = "musl" }`), `version_order` (incl. `"published_at"`), `github_attestations`, **`attestations_since`** (2026.12.3, github only — a full semver; from that version on a missing GitHub attestation fails `mise install` and `mise lock` writes no entry for that platform; SLSA doesn't count; `additional_asset_patterns` assets must verify too; it only adds to the registry's requirement, does nothing with `github_attestations` off, and fails a version that needs it under a custom `api_url`: `"github:acme/tool" = { version = "latest", attestations_since = "1.2.0" }`), and **`slsa_signer_identity`** (Tera — `{{ version }}`) + **`slsa_signer_issuer`** (2026.9.16; without both, SLSA is skipped; with `locked_verify_provenance` a missing signer is an error).
 
 ```toml
 "github:myorg/mytool" = { version = "latest", slsa_signer_identity = "https://github.com/myorg/mytool/.github/workflows/release.yml@refs/tags/v{{version}}", slsa_signer_issuer = "https://token.actions.githubusercontent.com" }
@@ -509,7 +511,7 @@ additional_asset_patterns = ["ollama-linux-amd64-rocm.tgz"]
 
 **Binary path lookup order (github/gitlab/forgejo):** `bin_path` → `bin/` → `Contents/MacOS` (stripped `.app`) → install root if it holds an executable → each immediate subdir (`*.app` contributes `Contents/MacOS`, others `bin/` or the dir itself) → root. With `filter_bins`, only `.mise-bins` goes on PATH. Per-platform keys: `asset_pattern`, `additional_asset_patterns`, `url`, `no_app`, `format`, `strip_components`, `bin_path`, `bin`, `rename_exe`, `filter_bins`, `checksum`, `size`.
 
-**Asset autodetection** scores OS compatibility, arch compatibility, libc variant (gnu/musl on Linux, msvc on Windows), archive-format preference, and build type (avoiding debug/test builds). `.exe` assets are preferred on Windows; OS package/installer assets (`.apk`, `.deb`, `.rpm`, DMG/PKG, MSI/MSIX/AppX) are skipped; `linux-musl` is a fallback for Android/Termux.
+**Asset autodetection** scores OS compatibility, arch compatibility, libc variant (gnu/musl on Linux, msvc on Windows), archive-format preference, and build type (avoiding debug/test builds). `.exe` assets are preferred on Windows; OS package/installer assets (`.apk`, `.deb`, `.rpm`, DMG/PKG, MSI/MSIX/AppX) are skipped (an explicit `asset_pattern` that picks an `.msi` unpacks it like the [HTTP backend](#http-backend), 2026.12.6); `linux-musl` is a fallback for Android/Termux.
 
 **GitHub token priority:** `MISE_GITHUB_ENTERPRISE_TOKEN` (non-github.com hosts) → `MISE_GITHUB_TOKEN` / `GITHUB_API_TOKEN` / `GITHUB_TOKEN` → `github.credential_command` → native OAuth → `github_tokens.toml` → gh `hosts.yml` → `git credential fill`. Since **2026.10.19** tokens are sent **only to the API origin** (GitHub API hosts or the configured `api_url`); list GitHub Enterprise hosts in **`github.enterprise_hosts`** (global-only, `MISE_GITHUB_ENTERPRISE_HOSTS`, https only) to send the token to their `/api/v3`. For GHE data residency, key tokens by `<name>.ghe.com`. gh keyring workaround: `credential_command = 'gh auth token --hostname "$MISE_CREDENTIAL_HOST"'` (`%MISE_CREDENTIAL_HOST%` on Windows). A `credential_command` runs without shims, with `GIT_TERMINAL_PROMPT=0`, at most once per host.
 
@@ -517,7 +519,7 @@ additional_asset_patterns = ["ollama-linux-amd64-rocm.tgz"]
 
 #### GitLab / Forgejo Backends
 
-Same forge option surface as GitHub (`asset_pattern`, `additional_asset_patterns`, `matching`, `matching_regex`, `version_prefix`, `version_regex`, `platforms` incl. per-platform `url`, `bin`, `bin_path`, `rename_exe`, `filter_bins`, `format`, `checksum`, `size`, `strip_components`, `no_app`, `api_url`). `slsa_*` and `github_attestations` are **github-only**. Forgejo defaults `api_url` to `https://codeberg.org/api/v1`. **GitLab** matches the release-link **display name** (e.g. `asset_pattern = "binary: Linux amd64"`, then set `bin`/`format`), reads only the newest 100 releases (`MISE_LIST_ALL_VERSIONS=1` for all), and `latest` is the newest listed release; `prerelease` works on both — `latest`/prefix skip prerelease-looking names unless `prerelease = true`.
+Same forge option surface as GitHub (`asset_pattern`, `additional_asset_patterns`, `matching`, `matching_regex`, `version_prefix`, `version_regex`, `platforms` incl. per-platform `url`, `bin`, `bin_path`, `rename_exe`, `filter_bins`, `format`, `checksum`, `size`, `strip_components`, `no_app`, `api_url`). `slsa_*` and `github_attestations` are **github-only**. Forgejo defaults `api_url` to `https://codeberg.org/api/v1`. **GitLab** matches the release-link **display name** (e.g. `asset_pattern = "binary: Linux amd64"`); when the link name has no archive/executable extension but the URL's filename does, mise uses the URL's filename (2026.12.x) — set `bin`/`format` only when neither has one; reads only the newest 100 releases (`MISE_LIST_ALL_VERSIONS=1` for all), and `latest` is the newest listed release; `prerelease` works on both — `latest`/prefix skip prerelease-looking names unless `prerelease = true`.
 
 ```toml
 "gitlab:gitlab-org/gitlab-runner" = "16.8.0"
@@ -556,6 +558,14 @@ headers = { Authorization = "Bearer {{ env.GHCR_TOKEN | b64_encode }}" }
 headers_forward = { Authorization = ["cdn.example.com", "*.assets.example.com"] }   # names must also be in headers; never forwarded to plain http
 ```
 **URL credentials:** userinfo is stripped from `mise.lock`; credential query parameters (`?token=`, `?sig=`, `?X-Amz-Signature=`…) are **refused** (2026.10.19) — use `headers` or netrc. `checksum_url`, `headers`, and `windows_script_interpreter` can be set per platform. Format detection uses the final URL after redirects.
+
+**Windows Installer `.msi` (2026.12.6):** an `.msi` URL is unpacked like `msiexec /a` (administrative install) — nothing runs: no registry entries, shortcuts, services, or custom actions (files a custom action would create are missing). Files land under install directories such as `PFiles64/nodejs/node.exe`, so set `strip_components` (typically `2`; install once with `strip_components = 0`, which also turns auto-stripping off, and check `mise where`). External cabinets, split cabinets, and Quantum compression are rejected. aqua recipes with `format: msi` and github `.msi` assets use the same unpacker.
+```toml
+[tools."http:my-tool"]
+version = "1.0.0"
+url = "https://example.com/my-tool-1.0.0.msi"
+strip_components = 2
+```
 
 **Platform keys:** `macos-x64`, `macos-arm64`, `linux-x64`, `linux-arm64`, `windows-x64`, `windows-arm64` (`darwin`/`amd64` variants also accepted; mise will also make sense of near-misses like `darwin-aarch64`).
 
@@ -622,7 +632,7 @@ mise use cargo:https://github.com/user/repo@branch:main
 mise use cargo:https://github.com/user/repo@rev:abc123
 ```
 
-**Tool options:** `features` (**skips binstall**), `default-features` (default `true`; `false` **skips binstall**), `bin`, `crate` (monorepo select), `locked` (default `true`), `rename_exe` (2026.10.14 — e.g. `rename_exe = "wit-lsp"`), `install_env`. `bin`/`crate`/`locked` are passed through and do not skip binstall. The GitHub shorthand works for Git sources (`cargo:owner/repo@tag:v1`); a Git source lists only `HEAD`. cargo writes credentials from a `--git` URL into `.crates.toml`, so keep them in a git credential helper. `rust`, `cargo-binstall`, and `sccache` in config install first.
+**Tool options:** `features` (**skips binstall**), `default-features` (default `true`; `false` **skips binstall**), `bin`, `crate` (monorepo select), `locked` (default `true`), `rename_exe` (2026.10.14 — e.g. `rename_exe = "wit-lsp"`), `install_env`, **`registry`** (2026.12.3 — an alternate Cargo registry name that overrides `cargo.registry_name`; `"crates-io"` takes one tool from crates.io: `"cargo:my-tool" = { version = "0.2", registry = "corp" }`, the registry defined in `$CARGO_HOME/config.toml` or `CARGO_REGISTRIES_<NAME>_INDEX`; versions are listed from a **sparse** index with a token from `CARGO_REGISTRIES_<NAME>_TOKEN` or `credentials.toml` — with a git index, or no token where one is needed, request an exact version; `binstall_native` is skipped when another registry is named). `bin`/`crate`/`locked` are passed through and do not skip binstall. The GitHub shorthand works for Git sources (`cargo:owner/repo@tag:v1`); a Git source lists only `HEAD`. cargo writes credentials from a `--git` URL into `.crates.toml`, so keep them in a git credential helper. `rust`, `cargo-binstall`, and `sccache` in config install first.
 
 Fallback to `cargo install` happens **only** on binstall exit code **94** (no prebuilt artifact) — other errors do not trigger it. With `cargo.binstall_only = true` there is no fallback. Explicit Git sources always use `cargo install --git`.
 
@@ -678,7 +688,8 @@ HTTPS only; `checksum` isn't supported; `mise.lock` records the version but no d
 **Provenance verification (on by default since 2026.11.1).** `npm.provenance` (default `true`, env `MISE_NPM_PROVENANCE`) verifies the Sigstore provenance of the tool's **own** package (not its dependencies) against the sha512 integrity the install locks. Provenance from GitHub Actions and gitlab.com CI/CD is accepted (self-hosted GitLab is not).
 
 - Only the embedded aube installer verifies; any other `npm.package_manager` installs unchecked.
-- A package that publishes no provenance (or a private registry that serves none) installs as before — **unless `mise.lock` pins a provenance repository** for it, in which case the install fails. A later version published from a **different** repository, or one that stops publishing provenance, also fails.
+- mise asks only **registry.npmjs.org** for attestations (2026.12.3). A package `.npmrc` routes to another registry installs **unverified** unless that registry is listed in **`npm.provenance_mirrors`** (string[], default `[]`, `MISE_NPM_PROVENANCE_MIRRORS` comma-separated; each entry must equal the `registry` URL `.npmrc` routes to, trailing `/` ignored — for Artifactory/Nexus remotes that mirror the attestations endpoint) or `mise.lock` pins its provenance repository; then that registry is asked, with `.npmrc` credentials, and the install fails if it serves none: `[settings.npm] provenance_mirrors = ["https://artifactory.example.com/artifactory/api/npm/npm-remote/"]`.
+- A package that publishes no provenance installs as before — **unless `mise.lock` pins a provenance repository** for it, in which case the install fails. A later version published from a **different** repository, or one that stops publishing provenance, also fails.
 - `mise install` (not `mise lock`) records the pin as `provenance = { repository = "github.com/owner/repo" }` on the tool entry, and only into an existing revision-4+ `mise.lock` (see [Lockfiles](#lockfiles-miselock)). Revision 5 also keeps the pin in a top-level `[package-pins]` table once the pinned entries are pruned. Pins cover a version the lockfile has no entry for yet (e.g. the target of `mise upgrade`): it must show the same repository (2026.11.15). An already-installed version isn't re-verified — reinstall to check it.
 - Verification fetches Sigstore trust roots; on a network that blocks them, installs of provenance-publishing packages fail until you opt out. `provenance_api_failures_fatal` covers the attestation lookups.
 - The `paranoid` category `provenance` turns verification on even when `npm.provenance = false`, and makes unverifiable installs (non-aube package managers, `checksum`-pinned archives) **fail** instead of going unchecked.
@@ -727,7 +738,7 @@ Requires `gem` (Ruby) on PATH. Each tool installs with its own `GEM_HOME` (inste
 "conda:mytool" = { version = "latest", channel = "https://conda.example.com/team" }   # full channel URL
 ```
 
-Direct anaconda.org API — no conda/mamba/micromamba required. mise **solves and installs transitive dependencies** into a per-tool prefix (only the package's own commands go on PATH; launchers set `CONDA_PREFIX`). It doesn't read `environment.yml`. The package **and every dependency must come from one channel** — so `bioconda` usually can't be used on its own. **Tool option:** `channel` (overrides `conda.channel`, default `conda-forge`; may be a full URL). Mirrors go through `url_replacements` (which refuses https→http with credentials). Release dates are reported for `minimum_release_age` (2026.10.15). Platforms auto-detected (linux-64, linux-aarch64, osx-64, osx-arm64, win-64) with `noarch` fallback.
+Direct anaconda.org API — no conda/mamba/micromamba required. mise **solves and installs transitive dependencies** into a per-tool prefix (only the package's own commands go on PATH; launchers set `CONDA_PREFIX`). It doesn't read `environment.yml`. The package **and every dependency must come from one channel** — so `bioconda` usually can't be used on its own. **Tool option:** `channel` (overrides `conda.channel`, default `conda-forge`; may be a full URL). Mirrors go through `url_replacements` (which refuses https→http with credentials). Release dates are reported for `minimum_release_age` (2026.10.15). Since 2026.12.x a package **split out of** the requested one (same version, named `<package>-…`, the requested package depends on its exact build — e.g. `psql`/`pg_isready` from `postgresql-client` for `conda:postgresql`) counts as part of it and its commands reach PATH (existing installs need `mise install --force`). Private channels/mirrors can authenticate via **netrc** (entry for the host after URL replacement; a 401 retries once without the login). Platforms auto-detected (linux-64, linux-aarch64, osx-64, osx-arm64, win-64) with `noarch` fallback.
 
 #### SPM Backend
 
@@ -911,6 +922,13 @@ Shells with a cd hook: `bash` (chpwd emulation that wraps `cd`/`pushd`/`popd`, p
 
 **When no config selects a shim's tool** the error is one line naming the newest installed version (2026.11.7; `--verbose` lists every installed version). To run that version instead, set **`shims.fallback_to_installed = true`** (2026.11.7, default `false`, Unix only — Windows `.exe` shims keep the error). It applies only to tools no config mentions: a pinned version that isn't installed still fails.
 
+**Shims in an untrusted project (2026.12.2):** a shim that can't prompt for trust (editors, agents, MCP servers in a fresh clone or worktree) fails by default. Set **`shims.untrusted_config = "skip"`** (global/system config or `MISE_SHIMS_UNTRUSTED_CONFIG` only; default `"error"`) to warn on stderr, leave the untrusted config out, and run with the rest — the skipped file's tool versions and `[env]` don't apply, so a tool only it selects isn't found or runs at another version. The shim still prompts when it can and never trusts anything; it also covers the command-not-found handler. Unix shims only (Windows `.exe` shims still fail).
+```toml
+# ~/.config/mise/config.toml
+[settings.shims]
+untrusted_config = "skip"
+```
+
 > **Coding agents** run each command in a non-interactive shell, so neither `mise activate` nor a later `cd` applies. mise's documented setup for Claude Code (2026.11.7) is a `SessionStart` hook that makes every command run `mise hook-env` first — see [per-tree identity](per-tree-identity.md#ai-agent-shells-ignore-the-tree-after-cd).
 
 **Tool aliases (remap to different backend):**
@@ -965,7 +983,7 @@ my-tool = "vfox:myorg/vfox-my-tool"             # asdf:/vfox:/vfox-backend: pref
 example = "./plugins/mise-example"              # local path (2026.7.18+)
 ```
 
-The type prefix is optional — if omitted, mise clones first and detects the type. **Local filesystem paths** (absolute, `~/`, or explicit `./`/`../` relative to the config root) install as **symlinks**, so source edits take effect immediately; use `mise plugins install --force <NAME>` to replace an existing plugin with a local source. `[plugins]` replaces the deprecated `shorthands_file` setting (**removed 2026.12.0**).
+The type prefix is optional — if omitted, mise clones first and detects the type. **Local filesystem paths** (absolute, `~/`, or explicit `./`/`../` relative to the config root) install as **symlinks**, so source edits take effect immediately; use `mise plugins install --force <NAME>` to replace an existing plugin with a local source. `[plugins]` replaces the deprecated `shorthands_file` setting (**removed 2026.12.0**). When several config files name the same plugin, the **closest** one wins (2026.12.4) — a project entry replaces a global one even if only one of the two keys has a type prefix.
 
 > The `[_]` table holds arbitrary user data that mise never parses — useful for sharing values with external tooling.
 
@@ -1009,25 +1027,11 @@ mise completion zsh --tool hk              # print without installing
 
 **Man pages** declared as a static `man` resource are added to `MANPATH` while that tool version is active (in an activated shell and under `mise exec`/`run`/`env`). They live under `.mise-packslip/man` in the tool's installation; a tool installed with an older mise must be reinstalled once. Generated `exec` resources and pages derived only from a `cli-spec` are **not** installed automatically.
 
-**Agent skills** — a directory holding `SKILL.md` and its supporting files, in the Agent Skills format. mise knows which tool version is active, so it hands an agent the skill for exactly that version.
-
-```bash
-mise skills ls [--json]                    # skills the active tools declare
-mise skills sync                           # link them where your agent looks (--dir, --prune, -g/--global)
-```
-
-| Setting | Default | Description |
-|---------|---------|-------------|
-| `skills.fetch` | `true` | Fetch the agent skills a tool's packslip declares when installing it |
-| `skills.auto_sync` | `false` | Link active tools' skills into the project after `mise install`, `mise use`, and `mise upgrade` (sync also writes `.mise-skills.json` and a `.git/info/exclude` block) |
-| `skills.dir` | unset | Where `mise skills sync` links skills — under the project root, or under `$HOME` with `--global`. **Unset (2026.11.0):** use `.agents/skills` if it exists, else an existing `.claude/skills`; if neither exists, create `.agents/skills` plus a `.claude/skills` symlink to it (existing `.claude/skills` projects are unchanged) |
-| `skills.prune` | `false` | Remove links mise made for skills that are no longer active when syncing |
-
-**Global tools (2026.11.0):** with `skills.auto_sync`, `mise use -g` links a global tool's skills under `$HOME`, and `mise install`/`upgrade` keep those home links current. A project directory gets only the tools its own config declares — global-only tools link only under home (2026.11.2; stale project links stay until `mise skills sync --prune`). `mise skills sync --global` links only tools from global and system config.
+**Agent skills** — the version-matched skill a packslip tool ships, linked with `mise skills sync`, plus skills you declare yourself in `[skills]` (experimental, 2026.12.3): see [Agent Skills](agent-skills.md) for linking, settings (`skills.dirs`, `skills.global_dirs`, …), declared skills, and locking.
 
 > If a completion needs the publisher's generator command, mise runs it **on demand** and caches successful output per installed version/executable/shell. `packslip.exec` controls resource generation **at install time**; setting it to `false` does **not** disable on-demand completion generation.
 
-> Since **2026.10.1** a packslip install **fails** if a declared skill can't be fetched; the next install fetches only the missing skills. Packslip pins by forge **repository ID** (lockfile revision 3), so a renamed (2026.9.16) or transferred (2026.10.2) repo keeps installing with a one-time warning, while a different repo under the old name is refused — the error names what to clear (`mise packslip forget`, the `mise.lock` entries, or both). The registry has moved timoni, worktrunk, helmfile, and dagu (newer versions) to packslip; older versions remain reachable via an explicit `aqua:` spec. **usage 6.12** itself ships a version-matched skill: `mise use usage && mise skills sync`.
+> Packslip pins by forge **repository ID** (lockfile revision 3), so a renamed (2026.9.16) or transferred (2026.10.2) repo keeps installing with a one-time warning, while a different repo under the old name is refused — the error names what to clear (`mise packslip forget`, the `mise.lock` entries, or both). The registry has moved timoni, worktrunk, helmfile, and dagu (newer versions) to packslip; older versions remain reachable via an explicit `aqua:` spec.
 
 ### Lockfiles (`mise.lock`)
 
@@ -1150,6 +1154,7 @@ Settings: `lockfile` (unset ⇒ update existing lockfiles, never create new ones
 | 3 | 2026.9.16 | `repository_ids` — packslip pins by forge repository ID, so a **renamed** (2026.9.16) or **transferred** (2026.10.2) repo keeps installing with a one-time warning, while a *different* repo re-created under the same name is refused |
 | 4 | 2026.11.1 | Tool-entry `provenance = { repository = … }` — the npm provenance repository pin |
 | **5** | **2026.11.15** | Top-level `[package-pins]` — keeps an npm package's pin once its pinned entries are gone |
+| 6 | 2026.12.3 | `[[skills.<name>]]` entries for declared [agent skills](agent-skills.md#locking-declared-skills) — used **only while a skill is recorded** (writing the first skill moves a v5 file to 6, removing the last moves it back) |
 
 🔴 **New and empty lockfiles are written as revision 5, which mise older than 2026.11.15 rejects** (`unsupported lockfile version 5`) — upgrade collaborators and CI before committing one. Existing lockfiles keep their revision during ordinary `lock`/`install`/`upgrade` (below revision 4 mise omits the provenance pin, below 5 it drops a pin when its pinned entries are pruned, and warns); run **`mise lock --upgrade`** (transactional; rolls back on failure; takes no tool arguments) to migrate — to add pins to an older lockfile, `mise lock --upgrade` then `mise install --force`. Since 2026.9.17 mise warns when a lockfile's format was superseded more than 6 months ago — revision 0 after 2027-02-23, revision 1 after 2027-03-13, revision 2 after 2027-03-27, revision 3 after 2027-05-03, revision 4 after 2027-05-28.
 
@@ -1168,6 +1173,7 @@ uv tree --project .mise/locks/pypi-black/24.10.0    # inspect a sidecar directly
 
 - **Commit the sidecar directory alongside `mise.lock`.** If you gitignore `mise.local.lock`, also ignore its sidecar subdirectory (e.g. `.mise/locks/mise.local/`).
 - Sidecar locations follow the lockfile (`.mise/locks/`, `.config/mise/locks/`) or a symlink target; digests normalize CRLF. `mise lock --sidecars` lists what to commit.
+- `mise lock` never installs uv (2026.12.x): if a `pypi:` graph is needed and uv is a configured tool that isn't installed, `mise lock` fails and leaves the lockfile untouched (`mise install uv` first); if uv is neither configured nor on `PATH` it warns and records the version only (`depends = ["uv"]` doesn't count as configuring it). An existing valid graph is reused without uv.
 - Ordinary `mise install` validates and accepts hand-edited sidecars; `mise install --locked` **rejects digest mismatches** until you run `mise lock`.
 - Python graph locking needs **uv ≥ 0.12.10** and published **wheels** for the target platform — explicit `mise lock` and locked installs never build sdists. Git sources, standalone pipx installs, and free-form `uvx_args`/`pipx_args` stay **version-only**.
 - `mise lock` resolves against the tool's selected Python whenever mise has it installed, even off `PATH`; for a per-tool `python` that isn't installed yet, uv may download one just for resolution (not with `offline`) (2026.10.24).
@@ -1278,13 +1284,19 @@ Added **2026.11.12**. Looks up each tool version the current config uses in the 
 ```bash
 mise audit                  # every tool in the current config
 mise audit node python@3.12 # specific tools
-mise audit --json           # {"vulnerabilities": [...], "unchecked": [...]}; --no-header for the table
+mise audit --json           # = --format json; --no-header for the table
+mise audit --format sarif > mise-audit.sarif   # 2026.12.2: SARIF 2.1.0 for GitHub code scanning
+mise audit --monorepo --no-global              # 2026.12.3: every config root; skip global-only tools
 mise upgrade --vulnerable   # upgrade only affected tools — within their configured range
 mise upgrade --vulnerable --bump --dry-run   # allow leaving the range; preview first
 ```
 
 - **Covered:** package-registry tools (`npm:`, `pipx:`/`pypi:`, `cargo:`, `gem:`, `go:`, `dotnet:`) by package name; GitHub-released tools (`github:`, `aqua:`, `packslip:`) by repository and release tag (Go programs also as Go modules); core `go`, `node`, `python`, `deno`, `bun`, `erlang`. Everything else is reported as **not checked** — never as clean.
 - **Severity** is the advisory database's own rating; when it has none, mise scores the newest CVSS vector the advisory carries (v4, v3, or v2 — 2026.12.0). `--json` findings include `cvss = { vector, score }` (or `null` when unscorable).
+- **`--json`** is `{vulnerabilities: [{tool, version, id, aliases, severity, cvss, summary, fixed, url, source}], unchecked: [{tool, version, source}]}`, where `source` is `{type, path?}`.
+- **`--format sarif`** (2026.12.2) points each result at the config line that asks for the tool (relative to the git root; for a local `include`, the included file's line). An advisory for a version no file asks for (e.g. named on the CLI) becomes a notification, not a result.
+- **`--monorepo`** (`MISE_MONOREPO`, 2026.12.3) checks the monorepo root plus every `[monorepo].config_roots` directory with the config each sees; needs `monorepo_root = true` and an **explicit** `config_roots` list, and uses the active `MISE_ENV`. Table/JSON list a version once; SARIF has one result per asking line. A `[tool_alias]` that changes a backend must be identical everywhere or the audit fails.
+- **`--no-global`** (2026.12.3) skips tools that only global/system configs or `MISE_<TOOL>_VERSION` ask for.
 - Needs network access to `api.osv.dev` (only tool names and versions are sent); fails in offline mode.
 - `mise upgrade --vulnerable` works with `--dry-run`, `--exclude`, and `--inactive`.
 
@@ -1352,8 +1364,10 @@ mise edit [-g] [PATH]       # TUI editor for a config file (pre-filled from idio
 mise backends switch [-n] [-g] [TOOL@VER]  # 2026.9.13: move locked tools to the registry's new backend
 mise fmt                    # Format mise.toml (sort keys, clean whitespace)
 mise outdated               # Check for updates (--global, --no-global, --inactive, -J); lists tools
-                            # whose version lookup failed instead of "All tools are up to date"
-mise upgrade                # Update versions (respects mise.toml ranges)
+                            # whose version lookup failed instead of "All tools are up to date";
+                            # with no tool argument also lists declared skills as skill:<name> (2026.12.4)
+mise upgrade                # Update versions (respects mise.toml ranges); with no tool argument also
+                            # upgrades declared [skills] (2026.12.4)
 mise upgrade --global       # 2026.10.7: only global/system requests, even inside a project
                             # (as if run outside any project; --bump writes global config)
 mise upgrade --bump         # Bump mise.toml to absolute latest (keeps precision)
@@ -1414,7 +1428,7 @@ mise env --paths            # PATH entries mise manages, in order (2026.10.11)
 # New command groups (2026.9.x)
 mise daemons                # [experimental] Manage project daemons via pitchfork (alias: daemon)
 mise dotfiles | mise dot    # Manage [dotfiles] + the whole history system
-mise skills ls|sync         # Agent skills the active tools ship, from their packslips
+mise skills ls|sync|add|upgrade   # Agent skills — see [Agent Skills](agent-skills.md) (add/upgrade 2026.12.4)
 mise packslip pins|forget   # Signers mise accepts packslips from
 mise ssh [DEST] [-- CMD]    # SSH session, optionally borrowing read-only GitHub access
 mise tool-stub <file>       # Execute a tool stub

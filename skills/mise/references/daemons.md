@@ -75,7 +75,7 @@ port = 5433
 | `proxy_tls` | enum | `terminate` \| `passthrough`. |
 | `proxy_idle_timeout` | duration \| `false` | **2026.9.18** (pitchfork ≥ 2.27.0). Stop a **proxy-started** daemon after this long without traffic (`"30m"`, `"1h"`). Explicit starts (`mise daemons start`, shell hook, `boot_start`) and their deps are exempt; dependencies without their own value inherit the requester's; `false` (or `"0"`) exempts even from a global default (`PITCHFORK_PROXY_IDLE_TIMEOUT`). Open connections count as activity; direct-port traffic does not. |
 
-Readiness is configured with pitchfork's own fields (`ready_port`, `ready_cmd`, `health_cmd`, `auto`, …). Since 2026.10.5 `ready_cmd`/`health_cmd` run **through `mise x`** (so project tools are on PATH) and may be argument arrays; `depends` references are rewritten to full daemon IDs. `auto = ["start", "stop"]` starts/stops daemons with the shell (needs `experimental` in **global** config). A preset daemon (and a `[daemon_providers]` entry) also accepts `tool`, which installs the server from a different tool than the preset's default. Readiness checks apply **after** `init`, so anything waiting on the daemon also waits for setup.
+Readiness is configured with pitchfork's own fields (`ready_port`, `ready_cmd`, `health_cmd`, `auto`, …). Since 2026.10.5 `ready_cmd`/`health_cmd` run **through `mise x`** (so project tools are on PATH) and may be argument arrays; `depends` references are rewritten to full daemon IDs. `auto = ["start", "stop"]` starts/stops daemons with the shell (needs `experimental` in **global** config). A preset daemon (and a `[daemon_providers]` entry) also accepts `tool`, which installs the server from a different tool than the preset's default. Readiness checks apply **after** `init`, so anything waiting on the daemon also waits for setup. Since **2026.12.4** a **preset** daemon waits at most **5 minutes** for its `ready_cmd` (first-start initialization and `init` steps included), then stops the daemon and reports failure — override with `ready_cmd = { run = "…", timeout = "15m" }`. Custom daemons have no deadline unless the check sets `timeout`. A task-backed daemon's `task =` resolves like `mise run` in the daemon's project (`dev:core` own project, `//other/project:dev:core` another; 2026.12.1). Since 2026.12.6 mise uses a pitchfork already on `PATH` or in an installed tool's bin dir before installing one (a version requested in `[tools]` is installed if missing).
 
 > **Minimum pitchfork versions:** 2.25.0 base · 2.26.0 proxy · 2.27.0 `proxy_idle_timeout` · 2.28.0 task daemons · 2.30.0 `{{ env.X }}`/`{{ vars.X }}` in `run`. Docs split into `/daemons/{data,presets,sharing,worktrees}.html`.
 
@@ -155,6 +155,7 @@ The referenced checkout must already be **trusted** — `mise run` and `mise dae
 preset = "postgres"        # required: postgres | cockroachdb | nats  (no redis / spicedb)
 version = "18"             # required
 port = "auto"              # the default; also ports, options, data_dir, tool
+ready_timeout = "15m"      # 2026.12.4: default 5 min, then the server is stopped and start fails
 ```
 
 Projects consume a provider — a provider reference accepts **only** `provider` and `resource`:
@@ -164,9 +165,10 @@ Projects consume a provider — a provider reference accepts **only** `provider`
 [daemons.db]
 provider = "local-postgres"   # gets a checkout-specific database (derived from checkout path + daemon name)
 # resource = "shared_app"     # ^[a-z][a-z0-9_]{0,62}$ — same name in several consumers = one shared DB
+                              # (names starting mise_ are reserved, 2026.12.4)
 ```
 
-- Starting a consumer (`mise daemons start`, a task with `daemons = ["db"]`, or `depends = ["db"]`) waits for the server **and** the database to be provisioned. mise never runs migrations or deletes databases. The usual preset vars (`DATABASE_URL`, …) point at the selected database; explicit `[env]` wins.
+- Starting a consumer (`mise daemons start`, a task with `daemons = ["db"]`, or `depends = ["db"]`) waits for the server **and** the database to be provisioned. mise never runs migrations; it deletes a database only through `mise daemons prune` (below). The usual preset vars (`DATABASE_URL`, …) point at the selected database; explicit `[env]` wins.
 - Providers run with their own tools and a **minimal env** (no project env/tools), are never idle-stopped, and aren't part of project groups. Data lives in `$MISE_STATE_DIR/daemon-providers/<name>/data`; pruning projects never deletes it. Change settings in global config, then `mise daemons providers restart <name>`.
 - **NATS** providers give each resource its own **account** (separate subjects and JetStream). `NATS_URL` then embeds that account's username/password — treat it as a credential. Custom NATS config files and TLS are rejected for providers.
 - A missing provider is an error (never auto-selected). Local superuser auth — **not a security boundary**. Shared server providers are **not supported on Windows**.
@@ -233,7 +235,7 @@ proxy = false
 | `volumes` | string[] | `source:target[:options]`. A source starting with `.`, `/`, or `~` is a host path (relative to the project root, created if missing); anything else is a named volume. |
 | `data_mount` | string | Absolute path inside the container kept on the host. |
 | `data_dir` | string | Host side of `data_mount` (relative to project root or absolute). Default: mise state dir per project root, so each worktree has its own; `mise daemons prune` removes it. Requires `data_mount`. |
-| `runtime` | `"auto"` \| `"docker"` \| `"podman"` | `auto` (default) uses docker if on PATH, else podman. `MISE_CONTAINER_RUNTIME` (any docker-compatible CLI, e.g. `nerdctl`) overrides it. Looked up inside the project's tool env, so a `[tools]`-installed runtime works. |
+| `runtime` | `"auto"` \| `"docker"` \| `"podman"` \| `"wslc"` | `auto` (default) uses docker if on PATH, else podman (on Windows: docker, podman, then `wslc`, 2026.12.1). `MISE_CONTAINER_RUNTIME` (any docker-compatible CLI, e.g. `nerdctl`) overrides it. Looked up inside the project's tool env, so a `[tools]`-installed runtime works. |
 | `runtime_args` | string[] | Extra `<runtime> run` args placed before the image, e.g. `["--shm-size=1g"]`. |
 
 - `command`, `container_port`, `data_mount`, `runtime`, `runtime_args`, and `volumes` on a non-`image` daemon are an error (`[daemons.X].<key> requires image`).
@@ -241,7 +243,15 @@ proxy = false
 - `ready_cmd`/`health_cmd` placeholders: `{{ container }}`, `{{ runtime }}`, `{{ port }}` (host port of `port`), `{{ NAME }}` (host port of named port `NAME`). `{{ runtime }}` is shell text — use it in a string command or inside `["sh", "-c", "…"]`, not as an argv element. Prefer `ready_cmd` to `ready_port`: the host port opens before the server answers.
 - Ports are published on **127.0.0.1 only**, TCP only, and every published host port must differ. Like any custom daemon with a port, a container gets a proxy hostname — set `proxy = false` for databases and brokers.
 - Stop runs `<runtime> stop` (10 s grace); mise sets pitchfork's stop timeout to 15 s unless you set `stop_signal` (keep yours above 10 s). A stale container from a killed run is removed before the next start.
-- **Not supported on Windows** (the config loads; start fails with a message). Containers can't be shared-server providers.
+- **Windows (2026.12.1, experimental):** container daemons run on Windows with docker, podman, or `runtime = "wslc"` (WSL 2.9.3+); mise runs the container itself (hidden `mise daemons __container`), the default `stop_signal` is SIGINT, a string `command` is split POSIX-style with no variable/glob expansion (use an array or `["sh", "-c", …]`), and a `volumes` source starting `D:\` or `\` is a host path. Containers can't be shared-server providers (and providers still don't run on Windows).
+
+```toml
+[daemons.web]
+image = "nginx:alpine"
+runtime = "wslc"
+port = 8080
+container_port = 80
+```
 
 ### Ports and Worktrees
 
@@ -320,6 +330,8 @@ mise daemons register        # prepare for on-demand startup without starting
 mise daemons urls            # each daemon's port and proxy hostname URL
 mise daemons prune [-n]      # drop state from deleted project directories
 ```
+
+> **`mise daemons prune` drops provider databases (2026.12.4):** for each deleted checkout it also drops the PostgreSQL/CockroachDB database mise named after that checkout on a shared provider — never one with an explicit `resource`, NATS accounts, or databases created by mise before 2026.12.4. The provider must be running (otherwise the state is kept until a later prune); PostgreSQL keeps the state while clients are connected, CockroachDB drops anyway. The preview lists each database next to its checkout.
 
 > `mise daemons start|restart|register` implicitly trust the project config (like `mise run`); safe mode refuses `mise daemons` and ignores daemon declarations.
 

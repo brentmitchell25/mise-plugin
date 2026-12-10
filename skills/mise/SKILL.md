@@ -71,14 +71,14 @@ run = 'echo {{arg(name="x")}}'
 
 ## Overview
 
-> **Verified against mise 2026.12.0** (released 2026-12-01) and **usage-lib 7.4.1** (the version that mise bundles), using the live binary (`mise --help`, `mise backends ls`, `mise tasks info --json`, real `mise run` probes), the JSON schema and `settings.toml` at the `v2026.12.0` tag, the docs source at that tag (diffed against `v2026.11.13`), mise's Rust source for deprecation dates, and the `jdx/mise` release notes for every release from 2026.10.4 to 2026.12.0. Where docs and release notes disagree, release notes win; where both disagree with the binary, the binary wins.
+> **Verified against mise 2026.12.6** (released 2026-12-09) and **usage-lib 7.6.0** (the version that mise bundles), using the live binary (`mise --help`, `mise backends ls`, `mise tasks info --json`, real `mise run` probes), the JSON schema and `settings.toml` at the `v2026.12.6` tag, the docs source at that tag (diffed against `v2026.12.0`), mise's Rust source for deprecation dates, and the `jdx/mise` release notes for every release from 2026.10.4 to 2026.12.6. Where docs and release notes disagree, release notes win; where both disagree with the binary, the binary wins.
 
 mise is an all-in-one developer environment tool that manages:
 
 - **Dev tools** — install and manage language runtimes, CLIs, and build tools (19 backends)
 - **Tasks** — project-specific commands with argument handling, dependencies (by name or tag), parallel inline scripts, freshness checks, output caching (optionally sandboxed), tags, cross-run locks and lock pools, run history and logs, and JSON run reports
 - **Environments** — manage env vars, configuration environments, dotenv files (with `find_up`), per-machine `[vars]` prompts, age/sops-encrypted values, and task-scoped fnox secrets
-- **Hooks** — run commands on directory changes, project enter/leave, tool install
+- **Hooks** — run commands on directory changes, project enter/leave, tool install and uninstall
 - **Daemons** — long-lived project services (databases, brokers, dev servers, Docker/Podman containers) supervised by pitchfork, startable as a task prerequisite
 - **Diagnostics** — project-defined `mise doctor project` checks for requirements tool versions can't express
 - **Wrappers** — intercept a command name before it reaches the active toolset
@@ -87,7 +87,7 @@ mise is an all-in-one developer environment tool that manages:
 - **Dotfiles history** — Git-backed checkpoints of tracked config files, with rollback, undo, and optional sharing
 - **Shared config** — pull `[tools]`/`[env]`/`[hooks]` fragments from a git repo, OCI artifact, or zip URL with top-level `include`, and task catalogs with `task_config.includes`
 - **Tracing** — export `mise run` traces and task logs over OpenTelemetry (experimental)
-- **Agent skills** — version-matched `SKILL.md` bundles published by `packslip:` tools, linked into an agent's skills directory
+- **Agent skills** — version-matched `SKILL.md` bundles published by `packslip:` tools, plus skills declared in `[skills]` from GitHub or a local directory (experimental), locked and linked into each agent's skills directory
 - **Editor support** — `mise lsp` language server for mise config files; `mise config explain` for key-by-key explanations
 - **Automatic tool updates** — keep global tools (e.g. coding agents) current within their request
 - **Monorepos** — workspace project graph inference across Cargo/uv/Go/Node, affected-task selection
@@ -104,11 +104,11 @@ mise is an all-in-one developer environment tool that manages:
 - Security verification (cosign, SLSA, GitHub Attestations, minisign, packslip signer pinning, npm provenance) — all native, no external CLIs — plus OSV vulnerability audits (`mise audit`)
 - Secret management (fnox, sops, age encryption)
 
-**Top-level `mise.toml` keys** (37; authoritative, from `https://mise.jdx.dev/schema/mise.json`):
+**Top-level `mise.toml` keys** (38; authoritative, from `https://mise.jdx.dev/schema/mise.json`):
 `_`, `alias` (deprecated), `bootstrap`, `daemon_groups`, `daemon_providers`, `daemons`, `daemons_settings`, `deps`, `doctor`,
 `dotenv` (deprecated), `dotfile_groups`, `dotfiles`, `env`, `env_file` (deprecated), `env_path` (deprecated),
 `experimental_monorepo_root` (deprecated), `history`, `hooks`, `include`, `min_version`, `monorepo`, `monorepo_root`, `oci`,
-`plugins`, `redactions`, `secrets`, `settings`, `shell_alias`, `task_config`, `task_templates`, `tasks`, `tool_alias`, `tool_config`,
+`plugins`, `redactions`, `secrets`, `settings`, `shell_alias`, `skills`, `task_config`, `task_templates`, `tasks`, `tool_alias`, `tool_config`,
 `tools`, `vars`, `watch_files`, `wrappers`.
 
 > There is **no `[prepare]` key** — that feature is `[deps]` (the CLI accepts `mise prepare` as an alias for `mise deps`). See [Dependency Preparation](references/deps.md#dependency-preparation-deps).
@@ -130,8 +130,9 @@ The full reference lives in `references/`, one file per topic. Before writing or
 | [`references/task-tracing.md`](references/task-tracing.md) | Exporting task traces or logs over OpenTelemetry | Task Tracing with OpenTelemetry (Experimental) |
 | [`references/dev-tools.md`](references/dev-tools.md) | Adding or pinning tools, choosing a backend, lockfiles, shims, vulnerability audits, tool CLI commands | Backends Overview, TOML Syntax for Tools, Per-Tool Options, Backend-Specific Configuration, Lazy Tools, Lockfiles, Vulnerability Audit (mise audit)… |
 | [`references/environments.md`](references/environments.md) | Env vars, dotenv files, `MISE_ENV` profiles, secrets, Tera templates | Basic Variables, Special Directives (env._), Profiles / Configuration Environments (MISE_ENV), Required and Redacted Variables, Secrets (fnox, SOPS, age)… |
+| [`references/agent-skills.md`](references/agent-skills.md) | Linking agent skills, or declaring skills from GitHub or a local directory | Skills Shipped by Tools, Linking Skills (`mise skills sync`, `skills.dirs`), Skill Settings, Declared Skills (`[skills]`, Experimental), `mise skills add`, Following Releases, Patches, Local Skills, Locking (lockfile v6), Upgrading |
 | [`references/per-tree-identity.md`](references/per-tree-identity.md) | Pinning a different git/gh/npm/Claude Code account per directory tree, sourcing two scripts in one tree, or giving a coding agent's shell the right tools and `[env]` after `cd` | Layout, gh Token Script, Override Trees, Two `_.source` Scripts in One Tree, Git Identity (includeIf), npm and Claude Code Config per Tree, identity Task, Agent Shells (`SessionStart` `hook-env` hook, `--shims`)… |
-| [`references/hooks.md`](references/hooks.md) | Running commands on cd/enter/leave/install, or `watch_files` | Hook Types, Syntax, Watch Files, Hook Environment Variables, Per-Tool postinstall (not a hook) |
+| [`references/hooks.md`](references/hooks.md) | Running commands on cd/enter/leave/install/uninstall, or `watch_files` | Hook Types (incl. `preuninstall`/`postuninstall`), Syntax, Watch Files, Hook Environment Variables, Per-Tool postinstall (not a hook) |
 | [`references/daemons.md`](references/daemons.md) | Declaring long-lived services or making tasks depend on them | Declaring Daemons, Tasks That Require Daemons, Groups, Namespaces, and Cross-Project Daemons, Shared Server Providers ([daemon_providers]), Service Presets… |
 | [`references/doctor.md`](references/doctor.md) | Adding project checks for `mise doctor project` | Project Diagnostics ([doctor]) |
 | [`references/wrappers.md`](references/wrappers.md) | Intercepting a command name before it reaches a tool | Command Wrappers ([wrappers]) |
@@ -140,7 +141,7 @@ The full reference lives in `references/`, one file per topic. Before writing or
 | [`references/oci.md`](references/oci.md) | Building or pushing container images with mise tools | OCI Container Images |
 | [`references/settings.md`](references/settings.md) | Config file hierarchy, includes, settings, `min_version`, env vars, CI, editors and `mise lsp`, MCP | File Hierarchy, Remote Config Includes (include), Idiomatic Version Files, Key Settings Reference, Minimum Version… |
 | [`references/deps.md`](references/deps.md) | Project dependency installation with `[deps]` | Dependency Preparation ([deps]) |
-| [`references/monorepo.md`](references/monorepo.md) | Workspace project graph, `--affected`, monorepo task layouts | Workspace Project Graph, Affected Tasks |
+| [`references/monorepo.md`](references/monorepo.md) | Workspace project graph, `--affected`, monorepo task layouts | Workspace Project Graph, Affected Tasks (incl. `affected_ignore`, lockfile attribution, `MISE_AFFECTED*`) |
 | [`references/deprecations.md`](references/deprecations.md) | Checking whether a key, setting, or backend is deprecated or scheduled for removal | Deprecation Calendar |
 
 ---
@@ -247,6 +248,14 @@ The full reference lives in `references/`, one file per topic. Before writing or
 - Set `registry_index = "priority"` on `pypi:` tools whose `registry_url` index hosts only your own packages
 - Behind a TLS-inspecting proxy, set `extra_ca_certs` (global config or `MISE_EXTRA_CA_CERTS`) instead of replacing `SSL_CERT_FILE`
 - Run databases and brokers as container daemons (`image = "postgres:18"`, `data_mount`, `proxy = false`) when you'd rather not install them as tools
+- Document variables a task's script reads with a usage `env "MYAPP_HOME" help="…"` node (mise 2026.12.1+; docs-only, makes the name known to `unknown_env`) — keep `env="VAR"` on an `arg`/`flag` for values
+- Keep every `#USAGE` line in one contiguous header block — since 2026.12.5 later `#USAGE` lines are ignored with a warning
+- Add `affected_ignore = ["README.md", "**/docs/**/*.md"]` to `[monorepo]` so doc-only changes don't select projects under `--affected`
+- In a task that narrows its own work with `MISE_AFFECTED_BASE`, set `outputs = []` and `cache = { enabled = false }`
+- Put cleanup that must follow tool removal (completions, caches) in a **global** `postuninstall` hook reading `$MISE_UNINSTALLED_TOOLS`
+- Set `shims.untrusted_config = "skip"` in **global** config when editors or agents open fresh clones — shims warn and run without the untrusted config instead of failing
+- Declare third-party agent skills in `[skills]` (experimental) with `mise skills add <url>` and commit `mise.lock`; use `version` to follow releases and `patches` instead of forking
+- Upload `mise audit --format sarif` to GitHub code scanning, and use `mise audit --monorepo` to check every config root
 
 ### DON'T ❌
 
@@ -334,7 +343,10 @@ The full reference lives in `references/`, one file per topic. Before writing or
 - Put `--tag` after the task name (`mise run test --tag slow` passes it to the task) — `mise run --tag slow test`
 - Give a long-running task (dev server, watcher) `summary` output — it prints nothing until it exits; set `output = "interleave"` on it
 - Use `unknown_env prefix="MISE_"` — mise's own `MISE_*` variables aren't exempt, so every run fails
-- Put a usage 7.5.0 `env "VAR"` node in a task spec — mise 2026.12.0 bundles usage-lib 7.4.1 and rejects it (`unsupported spec key env`); use `env="VAR"` on the arg/flag
+- Put a usage `env "VAR"` node in a task spec that must run on mise older than 2026.12.1 — it's `unsupported spec key env` there; and don't expect it to set or default the variable (it's documentation only, no `default=`)
+- Commit a `mise.lock` that records a declared skill (`lockfile_version = 6`) before collaborators and CI are on mise **2026.12.3+**
+- Put `yes`, `paranoid`, or other settings in a global `config.<env>.toml` whose env name a project `.miserc.toml` could select — since 2026.12.2 project-selected envs load those global files too
+- Expect `mise daemons prune` to leave shared-provider databases alone — since 2026.12.4 it drops the ones mise named after deleted checkouts (an explicit `resource` is kept)
 - Rely on `*` crossing directories in `_.file` globs (only `**` does since 2026.11.15), or put a template inside the glob pattern — only the directory part may be templated
 - Combine the npm `node = "26"` tool option with locked mode (`--locked`, `locked = true`, `[tool_config] locked`) — locked mode refuses the option
 - Expect `.go-version`-less Go projects to pick up `go 1.22` from `go.mod` — minimum-version floors aren't read since 2026.11.0; add `toolchain goX.Y.Z` or pin in `mise.toml`

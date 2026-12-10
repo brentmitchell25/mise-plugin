@@ -92,10 +92,11 @@ mise x --deny-unix -- ./tool
 MISE_SAFE=1 mise lock --bump --dry-run --json
 ```
 
-| Safe mode… | What (as of 2026.12.0) |
+| Safe mode… | What (as of 2026.12.6) |
 |------------|-------------------------|
 | **Refuses (errors)** | Template `exec()`, `read_file()`, `read_json/yaml/toml()`, `get_env()`; filters `hash_file`, `file_size`, `last_modified`, `canonicalize`; tests `dir`/`file`/`exists`; **running tasks**; tool options `postinstall`, `install_env`, spm `install_command`; `http:` expression options (`version_expr`, `version_date_expr`, `version_date_next_expr`, `checksum_expr`) on project-declared tools (2026.11.15); asdf plugin scripts (incl. `exec-env`) and plugin installs; **all S3 requests**; `mise secrets`/`--secrets`; `mise daemons`; `[doctor.checks]` |
 | **Ignores (skips silently)** | Hooks and `[[watch_files]]` everywhere (incl. bootstrap hooks); `_.source` everywhere; project `[env]`, `[vars]`, and env directives; project `[settings]`; project `path:` versions; project `[shell_alias]`, `[wrappers]`, rust `mr_boxington`, and **lazy** tools; project `[tool_alias]` entries targeting global tools; remote includes and remote task files; `[deps]`; daemon declarations; project `[bootstrap]`, `[dotfiles]`, `[dotfile_groups]`; `[oci]` sections; project virtualenvs (`virtualenv` option, `python.uv_venv_auto`, pipenv/poetry); env files found by searching (`find_up`), even when approved (2026.11.15) |
+| **Also ignored (2026.12.x)** | A project's `[skills]` ([agent skills](agent-skills.md#safety)); a packslip `trusted_root` anywhere but a global/system `[tools]` entry makes mise refuse the tool |
 | **Template context** | `env` is **empty** outside global/system config — a project template reading an env var without a `default` fails to render |
 | **Credentials** | Forge tokens and netrc credentials are not sent to hosts that project config chooses |
 
@@ -118,7 +119,7 @@ paranoid = ["env_files", "plugins"]   # or true (= all four)
 | `plugins` | Unregistered short-name plugins are refused (`--yes`/`--force` still allow them). |
 | `provenance` | `locked_verify_provenance` is on; mise-versions "no attestations" answers are confirmed with GitHub. |
 
-A remote [`include`](settings.md#remote-config-includes-include) must be pinned by full commit SHA (**40 or 64 hex digits**) or OCI digest. Remote **task** sources in project config need pins too (paranoid or safe mode, 2026.11.15): a `file` URL as `git::…?ref=<sha>`, and `task_config.includes` as `git::` with a SHA or `oci::` with a digest — `zip::` includes and `https://` file URLs fail to load. Under `config`, trusting `mise.toml` doesn't trust a script a task names with `file` (`mise trust <script>`, again after every edit). After upgrading from 2026.11.14 or earlier, a config trusted with `config` on counts only as an env-file approval and is prompted once more.
+Under `config`, a declared [`[skills]`](agent-skills.md#safety) entry must set `ref` to a full commit SHA (2026.12.x). The registry trusts asdf plugins by short name only under `jdx` or `mise-plugins` — a third-party asdf plugin is never trusted that way. A remote [`include`](settings.md#remote-config-includes-include) must be pinned by full commit SHA (**40 or 64 hex digits**) or OCI digest. Remote **task** sources in project config need pins too (paranoid or safe mode, 2026.11.15): a `file` URL as `git::…?ref=<sha>`, and `task_config.includes` as `git::` with a SHA or `oci::` with a digest — `zip::` includes and `https://` file URLs fail to load. Under `config`, trusting `mise.toml` doesn't trust a script a task names with `file` (`mise trust <script>`, again after every edit). After upgrading from 2026.11.14 or earlier, a config trusted with `config` on counts only as an env-file approval and is prompted once more.
 
 ### Trust
 

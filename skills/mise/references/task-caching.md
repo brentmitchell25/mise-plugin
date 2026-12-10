@@ -74,6 +74,10 @@ task.cache_max_size = "2GiB"    # LRU eviction after writes
 task.cache_max_age = "30d"      # expired entries rejected on restore
 ```
 
+Since **2026.12.1** `mise cache prune` also applies `task.cache_max_age` to the task cache, removing whole entries; when it is unset or `0s`, the global `cache_prune_age` prunes task-cache entries by **last use**.
+
+**Inputs that change mid-run aren't cached (2026.12.4):** if a source changes while the task runs, the successful result is not stored (`input.txt changed while the task ran; not caching`). With `task.source_freshness_hash_contents = true`, a source rewritten with identical bytes still caches.
+
 ### Cache Inputs
 
 Reusable and global input declarations live in `[task_config]`:

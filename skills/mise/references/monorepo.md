@@ -80,7 +80,7 @@ Requires only `monorepo_root = true` — **the experimental gate was removed in 
 |-----------|-----------|-----------|
 | **Cargo** | `cargo:<package>` | `[workspace]` members/exclude + root `[package]`; edges from local `path` deps across normal/dev/build/target tables, renamed deps, and `workspace = true` inheritance. No `cargo` binary. |
 | **uv (Python)** | `uv:<package>` | `[tool.uv.workspace]` member globs/exclusions; edges only when `[tool.uv.sources]` selects a workspace member (`workspace = true`) or an in-repo `path`. Covers main, optional, `[dependency-groups]`, and legacy dev deps. No `uv`/Python invoked. |
-| **Go** | `go:<module-path>` | `use` directives in `go.work` plus each `go.mod`. **Does not infer edges** from `require`/`replace` — declare them via overrides. |
+| **Go** | `go:<module-path>` | `use` directives in `go.work` plus each `go.mod`. Since **2026.12.1** edges come from `require` directives (single-line or block; `// indirect` counts; no `replace` needed) that name another module in `go.work`. Workspace-mode imports without a `require` still need overrides. |
 | **Gradle** (2026.10.12) | `gradle:<project path>` (`:app` → `gradle::app`, root → `gradle::`) | Literal `include` directives in the root `settings.gradle`/`settings.gradle.kts` — **never runs Gradle**. Edges from `project(":x")` / `project(path: ":x")` / `project(path = ":x")` in a top-level `dependencies {}` block. Doesn't see `subprojects{}`/`allprojects{}`, convention plugins, `includeBuild`, or version catalogs. A non-literal/conditional `include`, a non-`file("…")` `projectDir`, or **both** settings files existing is an **error** — fix by declaring the projects (below). |
 | **Node** | `node:<pkg>` | npm/pnpm/Yarn/Bun via `pnpm-workspace.yaml` or the `workspaces` field (pnpm wins when both exist; Yarn Classic `workspaces.packages` and a single-string `workspaces` also read); for pnpm/Yarn a root `package.json` with a `name` is a project. Edges from `dependencies`, `devDependencies`, `optionalDependencies`, `peerDependencies` (version strings are opaque — `workspace:*`, `catalog:`, ranges all yield the same edge). Discovery skips `.git` and `node_modules` but doesn't read `.gitignore`. |
 
@@ -131,6 +131,8 @@ Task ID `node:@acme/web#build`, with the monorepo path `//apps/web:build` as an 
 
 A **root** `package.json` with a `name` is a project in the workspace graph for every package manager — npm and Bun too, not only pnpm/Yarn (2026.11.8); its scripts run as `<manager> run <script> --`. With `--affected`, a change to a root lockfile marks **every** Node workspace project affected.
 
+**Without a workspace (2026.12.6):** with `task.auto_infer = ["node"]` and no `pnpm-workspace.yaml` / `workspaces`, the projects are the root `package.json` plus the `package.json` in each `[monorepo].config_roots` directory. A package with no usable `name`, an unreadable file, or a duplicate name is skipped with a warning; each package's own `packageManager`/lockfile is used before the root's. The root project owns files outside every other project, so such a change selects only the root.
+
 An imported script uses **its package's** `[env]` (including `_.file`), tools, and version files from any directory (2026.12.0) — running it from the root picks up the package's `.nvmrc`; a package with no `mise.toml` uses the nearest config above it. Imported scripts are never rendered as templates: a script whose name, package path, or `turbo.json` patterns/dependencies contain `{{`, `{%`, or `{#` is skipped with a warning.
 
 **Root task defaults** (applied by task name to inferred and explicit workspace tasks):
@@ -160,7 +162,18 @@ depends = [{ task = "./...:groups:tests:*", optional = true }]
 
 ### Affected Tasks
 
-`mise run --affected <task>` selects only the projects owning changed paths (the **deepest** owning project root), then adds all reverse dependents. A changed file outside every project, or matching `task_config.global_inputs`, selects the whole workspace. Only `pnpm-lock.yaml` is attributed per project; other lockfiles count as ordinary files. A bare task name means `//...:<task>`. **Not experimental since 2026.10.6.**
+`mise run --affected <task>` selects only the projects owning changed paths (the **deepest** owning project root), then adds all reverse dependents. A changed file outside every project, or matching `task_config.global_inputs`, selects the whole workspace — with these narrowings (2026.12.1):
+
+- **Root workspace manifests** (when no project is rooted at the monorepo root): `Cargo.toml` selects only Cargo projects, `pyproject.toml` only uv projects, `go.work`/`go.work.sum` only Go, `package.json`/`pnpm-workspace.yaml`/`aube-workspace.yaml` only Node (reason `workspace manifest`). A root manifest that matches `global_inputs` still selects everything.
+- **Included config:** a changed file that project configs `include` selects only those projects (and projects nested below the including config); a file included from a config outside every project (e.g. the root `mise.toml`) still selects all (reason `included config`).
+- **Lockfiles:** `pnpm-lock.yaml`, `uv.lock`, and `Cargo.lock` are attributed per project — only members that depend (directly or transitively) on a package whose entry changed are selected. An unattributable change (unparseable, new/deleted file, member added or removed, non-package change) selects every project of that ecosystem. Other lockfiles (`go.sum`, yarn, npm, bun) count as ordinary files.
+- **`affected_ignore`:** changed files matching these globs (relative to the monorepo root, `sources` glob syntax, `!` excludes) select **no** project, even files a project owns, and are hidden from `--affected-explain`/`--affected-json` — unless they also match `task_config.global_inputs`.
+
+```toml
+[monorepo]
+config_roots = ["apps/*", "crates/*"]
+affected_ignore = ["README.md", "LICENSE", ".github/renovate.json", "**/docs/**/*.md"]
+``` A bare task name means `//...:<task>`. **Not experimental since 2026.10.6.**
 
 ```bash
 mise run --affected test
@@ -179,4 +192,20 @@ mise run --affected 'test:*'
 mise run --affected --affected-explain --dry-run 'test:*'
 ```
 
-Defaults are `HEAD~1` / `HEAD`; `MISE_AFFECTED_BASE` / `MISE_AFFECTED_HEAD` override them; explicit CLI options win. **CI defaults:** GitHub Actions — base `origin/$GITHUB_BASE_REF`, head `$GITHUB_SHA`; GitLab MR — base `$CI_MERGE_REQUEST_DIFF_BASE_SHA` (or `origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME`), head `$CI_COMMIT_SHA`. Clone with enough history (`fetch-depth: 0`). `--affected-explain` reasons: `changed path`, `workspace-global path`, `lockfile change`, `depends on affected project`.
+Defaults are `HEAD~1` / `HEAD`; `MISE_AFFECTED_BASE` / `MISE_AFFECTED_HEAD` override them; explicit CLI options win. **CI defaults:** GitHub Actions — base `origin/$GITHUB_BASE_REF`, head `$GITHUB_SHA`; GitLab MR — base `$CI_MERGE_REQUEST_DIFF_BASE_SHA` (or `origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME`), head `$CI_COMMIT_SHA`. Clone with enough history (`fetch-depth: 0`). `--affected-explain` reasons: `changed path`, `workspace-global path`, `lockfile change`, `workspace manifest`, `included config` (2026.12.1), `depends on affected project`. `--affected-json` lists, per task, a `dependencies` array of every task running it also runs (via `depends`/`depends_post`, with owning projects; empty with `--skip-deps`, 2026.12.1):
+
+```json
+{"name":"//crates/app:build","projects":["cargo:app"],"dependencies":[{"name":"//crates/other:prepare","projects":["cargo:other"]}]}
+```
+
+**Narrowing a task's own work (2026.12.3).** Under `--affected`, tasks and their dependencies get `MISE_AFFECTED=1`, `MISE_AFFECTED_BASE`, and `MISE_AFFECTED_HEAD` (the revision names as given, e.g. `origin/main`; a nested `mise run --affected` inherits them). A task that narrows itself with them must set `outputs = []` and `cache = { enabled = false }` — omitting `sources` isn't enough, because `task_config.global_inputs` is added to every task:
+
+```toml
+[tasks.test]
+outputs = []
+cache = { enabled = false }
+run = '''
+if [ "${MISE_AFFECTED:-}" = 1 ]; then exec vitest run --changed="$MISE_AFFECTED_BASE"; fi
+exec vitest run
+'''
+```

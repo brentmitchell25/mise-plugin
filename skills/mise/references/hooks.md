@@ -19,6 +19,8 @@
 | `leave` | Leave a project (once) | Yes |
 | `preinstall` | Before tool installation | No |
 | `postinstall` | After tool installation (**fires even on no-op installs**) | No |
+| `preuninstall` | **2026.12.3.** Before mise removes tool versions (`mise uninstall`, `mise prune`, `mise unuse` when it removes a version, versions `mise upgrade` replaces) | No |
+| `postuninstall` | **2026.12.3.** After those versions are removed | No |
 
 > **Hooks do not override across config files — they all run.** When the same hook type is defined in several loaded configs, mise runs **every** one, from highest-precedence config to lowest. Within one file, array-form hooks run in listed order. So hooks in `conf.d/a.toml`, `b.toml`, `c.toml` execute as **c, b, a** (later alphabetical fragments have higher precedence).
 
@@ -26,7 +28,7 @@
 
 **Working directory (2026.10.19, breaking):** spawned `enter`/`leave` (and `watch_files`) commands run in the **project root**, even when you enter or leave through a subdirectory; `cd` hooks run in the directory the shell moved to; current-shell `script` hooks run in the shell's cwd — refer to project files via `$MISE_PROJECT_ROOT`. Hook commands are Tera templates rendered **once, at load** (`enter = "echo {{config_root}}"`); their output goes to stderr; a failing hook warns and the remaining hooks still run.
 
-**Disable hooks** with the root-level `--no-hooks` flag (`mise --no-hooks install`, not `mise install --no-hooks`), `MISE_NO_HOOKS=1`, `no_hooks = true`, or `MISE_SAFE=1` (none affect a tool's own `postinstall` option). Spawned hook commands, task hooks, and watch-file tasks run with `MISE_NO_HOOKS=1` so a nested `mise` doesn't re-run hooks.
+**Disable hooks** with the root-level `--no-hooks` flag (`mise --no-hooks install`, not `mise install --no-hooks`), `MISE_NO_HOOKS=1`, `no_hooks = true`, or `MISE_SAFE=1` (none affect a tool's own `postinstall` option; they also skip `preuninstall`/`postuninstall`). Spawned hook commands, task hooks, and watch-file tasks run with `MISE_NO_HOOKS=1` so a nested `mise` doesn't re-run hooks.
 
 ### Syntax
 
@@ -37,6 +39,8 @@ enter = "echo 'entered project'"
 leave = "echo 'left project'"
 preinstall = "echo 'about to install'"
 postinstall = "echo 'installed'"
+preuninstall = "echo 'about to remove'"     # 2026.12.3
+postuninstall = "echo 'removed'"
 
 # Inline object form ({ run = "..." } is equivalent to the string shorthand)
 enter = { run = "echo 'entered project'" }
@@ -140,6 +144,19 @@ Config-level `postinstall` receives:
   - It means "installation completed", not "config now selects it" — tool-level hooks can run before floating links are refreshed. **A postinstall hook is not an application-activation notification.**
 
 > A `mise install` that finds nothing to install **still runs `postinstall`**, with `MISE_INSTALLED_TOOLS` set to `[]`. Guard accordingly.
+
+`preuninstall` / `postuninstall` (2026.12.3) receive:
+- `MISE_UNINSTALLED_TOOLS` — JSON array, one entry per removed version, same fields as `MISE_INSTALLED_TOOLS` (`[{"name":"node","version":"24.4.1","backend":"core:node","install_path":"…"}]`); in `postuninstall` the `install_path` no longer exists.
+
+```toml
+[hooks]
+postuninstall = '''
+echo "$MISE_UNINSTALLED_TOOLS" | jq -r '.[] | "\(.name)-\(.version)"' |
+  while read -r id; do rm -f "$HOME/.local/share/bash-completion/completions/$id"; done
+'''
+```
+
+> **When uninstall hooks run:** once per batch of removals — `mise uninstall`, `mise prune`, `mise unuse` (when it removes a version), and the versions `mise upgrade` replaces (immediately with `--prune`, otherwise when a later command prunes them after `upgrade.prune_after`, as a separate hook pair). **Not** when a tool is only dropped from config while its version stays installed, on `mise install --force`, or on `mise plugins uninstall --purge`. They can fire from any directory and a project's hooks run only when the cwd is inside it, so put cleanup that must always run in **global** config. A failing `preuninstall` warns and doesn't stop the removal; after a failed removal, `postuninstall` still runs for the versions that were removed. `--dry-run` prints them; `--no-hooks` skips them.
 
 > `preinstall`/`postinstall` run with the **project root as CWD** even when `mise install` was invoked from a subdirectory — the invocation dir is still in `MISE_ORIGINAL_CWD`. A project's install hooks run only when the cwd is inside that project. `preinstall` does not see `[env]` entries that use `tools = true`. `mise install --dry-run` prints install hooks without running them. Since **2026.10.18** `[hooks].postinstall` runs against the **just-installed** version. Don't use `postinstall` to restart services after `mise upgrade` — it can run before the upgrade finishes.
 

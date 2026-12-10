@@ -11,6 +11,7 @@
 - [Command Effects (effect=)](#command-effects-effect)
 - [Spec-Level Metadata](#spec-level-metadata)
 - [Unknown Environment Variables (unknown_env)](#unknown-environment-variables-unknown_env)
+- [Declaring Environment Variables (env node)](#declaring-environment-variables-env-node)
 - [Validation and Env-Backed Choices](#validation-and-env-backed-choices)
 - [Still Not Implemented (do not use)](#still-not-implemented-do-not-use)
 - [Flag Groups, Flagsets, and Outputs (v6)](#flag-groups-flagsets-and-outputs-v6)
@@ -19,7 +20,7 @@
 
 The `usage` field uses [KDL-inspired syntax](https://usage.jdx.dev/) to define arguments, flags, and completions.
 
-> 🔴 **Version context (verified 2026-12-01).** mise 2026.12.0 bundles **usage-lib 7.4.1** (2026.10.4 → 6.12.1, 2026.10.6 → 7.0.0, 2026.10.16 → 7.1.0, 2026.10.25 → 7.1.4, 2026.11.5 → 7.3.0, 2026.11.10 → 7.4.0, 2026.11.15 → 7.4.1 — PowerShell/fish completion and Cobra-exporter fixes only; **usage 7.5.0** — the [`env` node](#still-not-implemented-do-not-use) and flag-only completion for commands with no positionals left — is **not in mise yet**: mise completes through its built-in `mise __complete_word__`, so a newer standalone `usage` CLI doesn't change it; mise's own CLI spec still declares `min_usage_version "6.11"`). **The usage 6 → 7 major bump changes nothing a mise task author writes** — its breaking changes (derive macros no longer read `Cargo.toml`, `usage generate fig` removed, `usage-argv` internals) are Rust-library/CLI concerns. Since then: **7.1.5** makes a multi-target or repeated relationship property a load-time error (below); **7.2.0** adds one spec node, [`unknown_env`](#unknown-environment-variables-unknown_env), and offers `-h/--help`/`-V/--version` in flag completion; **7.3.0** (a shared `completion` subcommand) and 7.2.0's `setting=` flag key are Rust-library features — mise rejects `setting` (`unsupported flag key setting`, re-verified on 2026.12.0); **7.4.0** enforces [parent flag rules under subcommands](#subcommands-cmd-block), handles a `help` word on commands with subcommands, lets the spec decide whether `-h`/`--help` mean help, and adds `usage lint -q/--quiet`. In **2026.8.11** mise migrated its *own* CLI parser, help output, and shell completions from clap to usage-rs.
+> 🔴 **Version context (verified 2026-12-10).** mise 2026.12.6 bundles **usage-lib 7.6.0** (2026.10.4 → 6.12.1, 2026.10.6 → 7.0.0, 2026.10.16 → 7.1.0, 2026.10.25 → 7.1.4, 2026.11.5 → 7.3.0, 2026.11.10 → 7.4.0, 2026.11.15 → 7.4.1, **2026.12.1 → 7.5.0**, **2026.12.6 → 7.6.0**; mise's own CLI spec still declares `min_usage_version "6.11"`). **The usage 6 → 7 major bump changes nothing a mise task author writes** — its breaking changes (derive macros no longer read `Cargo.toml`, `usage generate fig` removed, `usage-argv` internals) are Rust-library/CLI concerns. Since then: **7.1.5** makes a multi-target or repeated relationship property a load-time error (below); **7.2.0** adds one spec node, [`unknown_env`](#unknown-environment-variables-unknown_env), and offers `-h/--help`/`-V/--version` in flag completion; **7.3.0** (a shared `completion` subcommand) and 7.2.0's `setting=` flag key are Rust-library features — mise rejects `setting` (`unsupported flag key setting`, re-verified on 2026.12.6); **7.4.0** enforces [parent flag rules under subcommands](#subcommands-cmd-block), handles a `help` word on commands with subcommands, lets the spec decide whether `-h`/`--help` mean help, and adds `usage lint -q/--quiet`; **7.5.0** adds the [`env` node](#declaring-environment-variables-env-node) (works in mise 2026.12.1+) and faster spec loading — its flag-only completion on an empty word does **not** reach `mise run <task> <Tab>` (mise still offers files; type `-` to list flags); **7.6.0** adds `~`/`$VAR/` and dotfile [path completion](#custom-completions-complete) (live in mise tasks) and KDL `config` files (a Rust-library feature — inert in mise). In **2026.8.11** mise migrated its *own* CLI parser, help output, and shell completions from clap to usage-rs.
 >
 > **Nothing is compiled out.** Since **2026.8.13** mise depends on `usage-cli`, whose manifest enables usage-lib's `validation` and `unstable_choices_env` features; Cargo unifies features across the build, so mise's single usage-lib gets them. `validate=` and `choices env=` **work and are enforced** (see [Validation and Env-Backed Choices](#validation-and-env-backed-choices)).
 >
@@ -240,7 +241,9 @@ complete "<arg_name>" delegate="git --no-pager"  # fixed leading args are allowe
 | `url`, `email` | No candidates; file fallback suppressed |
 | `none` | No candidates; no file fallback |
 | `unknown` | No candidates; file fallback kept |
-| `config_keys`, `config_values` | `config_keys` gives no candidates in mise tasks; `config_values` falls back to files — don't use either |
+| `config_keys`, `config_values` | `config_keys` offers **mise's own** setting names (`offline`, `task.remote_no_cache`, …), not your task's config; `config_values` falls back to files — don't use either |
+
+**Path-like completers (usage 7.6.0, live in mise 2026.12.6):** `path`, `file`, `dir`, `executable` (and the file fallback) complete after `~`, `~/`, `$VAR/`, and `${VAR}/` prefixes, keeping the prefix as typed (`~/vi` → `~/vis/`; `$FOO/vi` → `$FOO/vis/`), and offer **dotfiles only once the typed segment starts with `.`** (`.hid` → `.hidden1`). A bare `$FOO` (no slash) or an unset variable falls back to plain file completion, and `--out=~/…` after `=` isn't expanded. zsh users should regenerate the completion script (`mise completion zsh`) for the quoting fix.
 
 Short flags show their help in completion menus (usage 7.0.2: `-v  Verbose output` in zsh/fish).
 
@@ -449,7 +452,7 @@ cmd "production" effect="destructive" help="Deploy to production" {
 | `disable_help_subcommand` | boolean | Every task with `cmd` children lists a `help` subcommand. Since usage 7.4.0 (mise 2026.11.10) `mise run t help` prints the task's usage — but through `mise ERROR failed to validate task t`, **exit 1** (with or without a required parent flag). On a **leaf** command `help` is an ordinary word (`mise run t one help` → `unexpected word: help`), and strict `choices` reject it (`Invalid choice for arg mode: help`). Set `#true` to remove the subcommand (`t help` → `unexpected word: help`). Verified on 2026.11.13 |
 | `subcommand_help_heading`, `subcommand_value_name`, `next_line_help`, `term_width`/`max_term_width`, `display_order`, `help_heading`, `disable_version_flag`, `args_conflicts_with_subcommands` | various | All verified working on 2026.10.25. `display_order` orders whole help **sections** (2026.10.21, usage 7.1.3): each section sits at the lowest `display_order` of its commands, and a command without one counts as 999 (`args_conflicts_with_subcommands` → `subcommand 'sub' cannot be used with arguments on its parent command`). `disable_help_flag #true` removes help entirely: since 2026.11.7 mise asks the spec whether `-h` means help, so `-h` **and** `--help` reach the task as ordinary arguments (`usage_x=--help`, verified on 2026.11.13) |
 | `subcommand_precedence_over_arg` | boolean | Works for a **multi-value** flag `flag "--items <i>..."` (`--items a b done` ⇒ `cmd=done`), **not** for a repeatable `var=#true` flag (`unexpected word: b`) or variadic positionals |
-| `surface`, `available_if` | — | Metadata only — no effect in mise. (`view` and `about_md` are **top-level** nodes, not `cmd` attributes: `cmd "a" view="z"` is a hard error `unsupported cmd prop view`; at the top level they parse and do nothing) |
+| `surface`, `available_if` | — | Metadata only — no effect in mise. (`view` and `about_md` are **top-level** nodes, not `cmd` attributes: `cmd "a" view="z"` is a hard error `unsupported cmd prop view`; at the top level `about_md` parses and does nothing, and `view` needs `root=` — without it, `a view needs the command path it promotes in root`; with it, it parses and does nothing) |
 
 ```
 example "mycli list --all" header="Basic usage" help="Lists everything"
@@ -559,11 +562,38 @@ mise ERROR failed to validate task serve
 mise ERROR Unknown environment variable under MYAPP_: MYAPP_PROT
 ```
 
-- **Known names:** any `env`, `env_fallback`, or `deprecated_env` anywhere in the spec's command tree (even in a subcommand that didn't run), a `config` prop's `env`, and the `allow` list. Everything else under the prefix fails, all offenders listed at once. The match is case-sensitive (on Windows, case-insensitive).
+- **Known names:** any [`env` node](#declaring-environment-variables-env-node) (root or in a `cmd`, hidden or not), any `env=`, `env_fallback`, or `deprecated_env` anywhere in the spec's command tree (even in a subcommand that didn't run), a `config` prop's `env`, and the `allow` list. Everything else under the prefix fails, all offenders listed at once. The match is case-sensitive (on Windows, case-insensitive).
 - **What's checked** is the environment mise hands the task: the process env **plus** `[env]` from config **plus** the task's own `env` — so list those in `allow` too.
 - Needs at least one `arg`, `flag`, or `cmd` in the spec (a spec of only `unknown_env` is ignored, like a mount-only spec). Declare it once.
 - `--help`/`--version` skip the check; `mise tasks validate` and completion don't run it. A dependency task that fails it fails the run.
 - 🔴 **Never use `prefix="MISE_"`** — mise's own `MISE_*` variables aren't exempt, so every run fails.
+
+### Declaring Environment Variables (`env` node)
+
+**usage 7.5.0; works in mise 2026.12.1+** (TOML `usage` and file-task `#USAGE`, top level or inside a `cmd`; on 2026.12.0 and older it's `unsupported spec key env`). Documents an environment variable the **script itself reads** — it is documentation only: no `usage_*` variable is exported, nothing is defaulted, subcommands don't inherit it, and `mise run <task> --help` doesn't list it. Use `env="VAR"` on an `arg`/`flag` when the variable supplies a value.
+
+```toml
+[tasks.build]
+usage = '''
+unknown_env prefix="MYAPP_"
+env "MYAPP_TOOL_HOME" help="Toolchain directory" default_note="~/.myapp"
+env "MYAPP_LEGACY" deprecated="use MYAPP_TOOL_HOME" hide=#true
+flag "--release" help="Optimized build"
+'''
+run = 'build.sh'
+```
+
+| Prop | Type | Effect |
+|------|------|--------|
+| (name) | string, exactly one | Required (`env` or `env "A" "B"` → `expected 1..=1 arguments`) |
+| `help` / `long_help` | string | Text in generated docs (`long_help` replaces `help` there) |
+| `default_note` | string | Prose default, rendered `(default: …)` — there is **no** `default=` (`unsupported env key default`) |
+| `deprecated` | string \| `#true` | Rendered `**Deprecated:** …` |
+| `hide` | bool (`#false`) | Omitted from generated docs; still counts for `unknown_env` |
+
+- Shows up in `mise generate task-docs` (an `### Environment` section per command) and `mise tasks info --json` (`usage_spec.cmd.envs`, per subcommand too).
+- Makes the name **known** to [`unknown_env`](#unknown-environment-variables-unknown_env), even in a `cmd` that didn't run.
+- Like `unknown_env` and `mount`, a spec with only `env` nodes (no `arg`/`flag`/`cmd`) is ignored at run time. Duplicate `env` nodes load without error.
 ### Validation and Env-Backed Choices
 
 `validate=` and `choices env=` work and are enforced on mise 2026.8.13 and later — mise depends on `usage-cli`, whose manifest turns on usage-lib's `validation` and `unstable_choices_env` features. Verified on 2026.11.5:
@@ -578,7 +608,7 @@ A `validate` rule runs **after defaults and env fallbacks are applied** — it i
 
 ### Still Not Implemented (do not use)
 
-These appear in usage docs but hard-error (or silently do nothing) in mise 2026.12.0 (each re-probed). Errors now carry a precise span, e.g. `unsupported arg key parse`:
+These appear in usage docs but hard-error (or silently do nothing) in mise 2026.12.6 (each re-probed). Errors now carry a precise span, e.g. `unsupported arg key parse`:
 
 | Syntax | Result in mise | Use instead |
 |--------|----------------|-------------|
@@ -594,7 +624,6 @@ These appear in usage docs but hard-error (or silently do nothing) in mise 2026.
 | `version "…"` / `long_version "…"` | `-V`/`--version` print the version as `mise ERROR <version>` and exit 1. A spec with only `version` and no args is treated as having no arguments (args pass raw) | Print the version from the script (e.g. a `--version` boolean flag) |
 | `flag … action="help"` / `"help_short"` / `"help_long"` / `"help_all"` | prints help through `mise ERROR failed to validate task`, exit 1 (also with `builtin=#true`) | Rely on the built-in `-h`/`--help` |
 | `inline choices` — `arg "<x>" choices "a" "b"` | **parses, validates nothing** | `arg "<x>" { choices "a" "b" }` |
-| `env "SHELL" help="…" default_note="bash"` (usage 7.5.0 — top level or in a `cmd`; documentation-only: help, man page, `unknown_env` allow-list) | `unsupported spec key env` / `unsupported cmd key env` — a TOML task with it doesn't run; a file task warns, drops the whole spec, and runs with raw args; `mise tasks validate` reports it | `env="VAR"` on the `arg`/`flag`; document other variables in `help`/`long_help` until mise bundles usage ≥ 7.5.0 |
 
 > **Working v6 policies** (verified): `unknown_flags "error"`, `subcommand_negates_reqs #true`, `allow_missing_positional #true`, `args_override_self #false`, `arg_required_else_help #true` (bare call prints usage and exits 1), `default_subcommand_flags`/`default_subcommand_help`, `help_template` (`{% raw %}`-wrapped in TOML), `heading` + `help_heading`, `flatten_help`, and `deprecated` / `deprecated_warn_at` / `deprecated_remove_at` (rendered in `--help` only — mise prints **no runtime warning**). Rich `choice "always" { alias "yes" }` entries and `choices ignore_case=#true` validate, but the value is **not normalised** (`ALWAYS`/`yes` reach the script as typed).
 

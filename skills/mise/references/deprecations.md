@@ -6,7 +6,7 @@
 
 > The usage-field rule in `SKILL.md` applies to every task example in this file.
 
-Dates below come from mise's own `deprecated_at!` macros and `settings.toml` (`deprecated_warn_at` / `deprecated_remove_at`) at v2026.12.0 (every date re-verified by diffing the `deprecated_at!` calls and `settings.toml` against v2026.11.13 — no new entries, no changed dates; the 2026.12.0 removals were carried out) — the docs disagree with the source in places, and the source wins.
+Dates below come from mise's own `deprecated_at!` macros and `settings.toml` (`deprecated_warn_at` / `deprecated_remove_at`) at v2026.12.6 (every date re-verified by diffing the 40 `deprecated_at!` calls and 29 `settings.toml` entries against v2026.12.0 — no new entries, no changed dates, nothing removed in 2026.12.1–2026.12.6; the earliest remaining removal is 2027.2.0) — the docs disagree with the source in places, and the source wins.
 
 | Removal | What | Migrate to |
 |---------|------|------------|

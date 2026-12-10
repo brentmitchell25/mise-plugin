@@ -98,7 +98,29 @@ outputs = { auto = true }  # Implicit tracking via task hash (state in ~/.local/
 run = "cargo build"
 ```
 
-**Dependency invalidation:** when a depended-on task re-runs because *its* sources changed, the dependent task also re-runs even if its own sources are unchanged.
+**Dependency invalidation:** when a depended-on task re-runs because *its* sources changed, the dependent task also re-runs even if its own sources are unchanged. Since **2026.12.6** mise records each dependency's state when the dependent last completed, so this holds **across runs**: change `lib`'s sources, run `mise run lib`, and a later `mise run app` (which depends on `lib`) still re-runs `app` once; a third run skips both. The first run after upgrading from an older mise re-runs such tasks once.
+
+**Dependency outputs as sources (2026.12.6, needs `task.source_freshness_hash_contents = true`):** when the dependent's `sources` cover **every** file the dependency's `outputs` select, the dependent is judged by those files' **contents** — a dependency that re-ran but wrote identical outputs (e.g. after a comment-only edit) doesn't re-run the dependent. The dependency still forces a re-run when the dependent's `sources` leave out some output file, the outputs include an empty directory or a FIFO, the dependency has no `outputs` / `outputs = []` / `outputs = { auto = true }`, its result came from the artifact cache, or the setting is off.
+
+```toml
+[settings]
+task.source_freshness_hash_contents = true
+
+[tasks.gen]
+sources = ["schema.graphql"]
+outputs = ["src/generated/**"]
+run = "graphql-codegen"
+
+[tasks.build]
+depends = ["gen"]
+sources = ["src/**/*.ts"]          # covers every file gen's outputs select
+outputs = ["dist/**"]
+run = "tsc --build"
+```
+
+With the same setting, a uv-workspace member task that lists `../../uv.lock` or the root `pyproject.toml` in `sources` is no longer stale when only **other** members' locked dependencies change (2026.12.6). The artifact-cache key still hashes both files whole.
+
+> A [workspace-graph](monorepo.md#workspace-project-graph) edge adds nothing to freshness or the cache key — a task that reads another project's files must list them in `sources` (`"../api/routes.json"`).
 
 Enable content-hash (blake3) checking instead of mtime via `task.source_freshness_hash_contents = true` (more accurate, slower). `task.source_freshness_equal_mtime_is_fresh = true` treats equal source/output mtime as fresh.
 

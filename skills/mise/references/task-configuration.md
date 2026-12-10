@@ -39,7 +39,7 @@
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `depends` | `string \| {task?, tag?, args?, env?, optional?} \| (string \| string[] \| {task?, tag?, args?, env?, optional?})[]` | — | Tasks to run BEFORE. An inner `string[]` is `[task, ...args]` (non-empty). A **single table** is accepted (2026.10.7): `depends = { task = "build", args = ["x"] }`. `{ tag = "lint" }` / `{ tag = ["test", "slow"] }` depends on every task with that tag (2026.11.9; see [Tag Dependencies](task-dependencies.md#tag-dependencies)). Parallel by default. |
-| `depends_post` | same as `depends` | — | Tasks to run AFTER this task. Runs if the parent **started** (even if it failed), but is **skipped when a regular dependency fails** before the parent starts. |
+| `depends_post` | same as `depends` | — | Tasks to run AFTER this task. Runs if the parent **started** (even if it failed), but is **skipped when a regular dependency fails** before the parent starts. Since **2026.12.3** a failed run starts no new tasks except the `depends_post` it owes (at any depth), and that cleanup runs to its end even if another task fails meanwhile; a post-dependency's own `depends` work like any others — if one fails, that post-dependency is skipped and the other cleanups still run. |
 | `wait_for` | same as `depends` | — | Wait for tasks without adding them as deps. A `wait_for` naming a **nonexistent task errors** unless `optional = true`. |
 
 #### Environment & Tools
@@ -406,7 +406,7 @@ Answers live in `$MISE_STATE_DIR/vars.toml`, keyed by **name only** (shared by e
 
 ### Task-Scoped Secrets (Experimental)
 
-Added **2026.10.4** (docs: `https://mise.jdx.dev/environments/secrets/fnox.html`). mise asks [fnox](https://github.com/jdx/fnox) (≥ 1.39.0, from the project's tools or PATH; a running fnox daemon is used only from fnox 1.43.0 — older daemons count as not running) for the named keys and gives them **only to the task that lists them** — and programs it starts.
+Added **2026.10.4** (docs: `https://mise.jdx.dev/environments/secrets/fnox.html`). mise asks [fnox](https://github.com/jdx/fnox) (≥ 1.39.0, from the project's tools or PATH; a running fnox daemon is read only from fnox **1.51.0** (protocol 9) — older daemons listen on a socket mise doesn't look for and count as not running; a daemon shared via fnox's `[daemon] socket_scope = "user"` is found through `fnox env --json --describe`; the Windows exclusion is gone) for the named keys and gives them **only to the task that lists them** — and programs it starts.
 
 ```toml
 min_version = "2026.10.4"   # older mise rejects `secrets` on a task

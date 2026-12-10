@@ -60,7 +60,7 @@ mise env --paths                # 2026.10.11: PATH entries mise manages, in PATH
 
 > Since 2026.11.13 `mise set`/`mise unset` work on files using `[[env]]` groups or an inline `env = { … }` (they used to panic): `set` rewrites the entry that takes effect.
 
-> A `PATH` key in `[env]` is **ignored** by `mise exec`, `mise env`, and activated shells — use `_.path`.
+> A `PATH` key in `[env]` is **ignored** by `mise exec`, `mise env`, and activated shells — use `_.path`. Don't set `PS1`/`PROMPT` in `[env]` either: shells usually don't export them, so `${PS1:-}` is empty and the project prompt replaces yours, and on leaving the project mise removes it, leaving Bash with no prompt. Set your own variable (e.g. `PROMPT_MISE_ENV`) and read it from your prompt.
 
 Env vars resolve **before** tools, so they can configure tool-install subprocesses. Use `tools = true` on a value to defer evaluation until tool paths/versions exist.
 
@@ -248,7 +248,7 @@ workstation = ["workstation", "ssh", "pac", "raycast"]
 # ~/.config/mise/miserc.local.toml
 env = ["workstation"]          # loads workstation, ssh, pac, raycast — in that order
 ```
-**Project miserc limits (2026.11.15):** only the first 64 `env` entries and 64 entries of each override-filename list are used, and `env_sets` from all project miserc files together may name 64 environments (overflow ignored with a warning; global, system, `MISE_ENV`, and `-E` are unlimited). Project env names must match `[A-Za-z0-9][A-Za-z0-9_.-]*`. A project miserc's env selection loads **project files only** — not `~/.config/mise/config.<env>.toml` or `/etc/mise` (use `-E`, `MISE_ENV`, or the global miserc). It can't name override filenames with a directory part; override names must end in `.toml` (or be `tool-versions` for the `.tool-versions` list). Project `ignored_config_paths` entries only add — `[]` can't un-ignore inherited ones.
+**Project miserc limits (2026.11.15):** only the first 64 `env` entries and 64 entries of each override-filename list are used, and `env_sets` from all project miserc files together may name 64 environments (overflow ignored with a warning; global, system, `MISE_ENV`, and `-E` are unlimited). Project env names must match `[A-Za-z0-9][A-Za-z0-9_.-]*`. Since **2026.12.2** a project miserc's env selection (`env`, `env_sets`, `auto_env`) loads the matching **global and system** files too (`~/.config/mise/config.<env>.toml`, `/etc/mise/config.<env>.toml`), not only the project's — those files need no trust, so don't put `yes`, `paranoid`, or other settings a project shouldn't be able to switch on into a global `config.<env>.toml` whose name a project could select. A project can turn `auto_env` on but can't turn off an `auto_env = true` from the global or system miserc. It can't name override filenames with a directory part; override names must end in `.toml` (or be `tool-versions` for the `.tool-versions` list). Project `ignored_config_paths` entries only add — `[]` can't un-ignore inherited ones.
 
 `-E workstation` and `MISE_ENV=workstation` expand the same way, and `{{ mise_env }}` holds the expanded list. A name that isn't a set is a plain environment (`env = ["workstation", "ci"]` works). Sets expand **one level** (a set can't contain a set); an environment listed twice keeps its first position. A project `.miserc.toml` can't define a set named like a system/global set or an environment those select. `mise bootstrap -E workstation --save-env` writes the selection into `miserc.local.toml` (see [bootstrap](bootstrap.md#bootstrap-configuration)).
 
@@ -303,9 +303,11 @@ mise documents three approaches:
 
 ```bash
 mise use -g sops age
-age-keygen -o ~/.config/mise/age.txt
+age-keygen -pq=false -o ~/.config/mise/age.txt   # classic X25519 key (see below)
 sops encrypt -i --age "<public key>" .env.json
 ```
+
+> **Post-quantum age keys:** `age-keygen` from age 1.4 makes post-quantum `age1pq1…` keys by default. mise's built-in SOPS engine (`sops.rops = true`) reads only classic X25519 recipients — generate with `age-keygen -pq=false`, or set `sops.rops = false` to use the `sops` CLI. age can't encrypt one value to both a post-quantum and a classic (X25519/SSH/`age1tag1…`/plugin) recipient: a mixed list fails, and when the key file holds a post-quantum identity, `mise set --age-encrypt` encrypts only to the post-quantum keys in it.
 
 ```toml
 [env]
