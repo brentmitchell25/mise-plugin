@@ -102,10 +102,14 @@ Everything else lives in `skills/mise/references/`, one file per topic. Each fil
 | `usage-spec.md` | Task Arguments - Usage Spec Reference — arg/flag/complete attributes, env var access patterns |
 | `task-configuration.md` | Task Configuration Reference — all fields with types, structured run/depends, extends, timeout, global task config, vars |
 | `running-tasks.md` | Running Tasks (CLI) — commands and flags |
+| `scaling-tasks.md` | Scaling Tasks — matrix runs, `--shard`, remote execution with `--on` |
 | `task-dependencies.md` | Task Dependencies and Freshness — depends/depends_post/wait_for, sources/outputs, skip_if, redactions |
 | `task-caching.md` | Task Output Caching — local artifact cache, cache inputs, remote task cache |
 | `task-tracing.md` | Task Tracing with OpenTelemetry |
 | `dev-tools.md` | Dev Tools Management — backends, TOML syntax, per-tool options, backend-specific config, shims, aliases, lockfiles |
+| `upgrade-prs.md` | Upgrade Pull Requests — `mise upgrade --pr`, `[upgrade_prs]` groups |
+| `nix.md` | Nix Support — `nix:` tools, `mise nix`, flake shells |
+| `packages.md` | Native Packages — `[packages]`, `mise packages` |
 | `environments.md` | Environment Configuration — basic vars, special directives, profiles, required/redacted, secrets, Tera templates |
 | `hooks.md` | Hooks and Watchers — hook types with env vars, watch_files, shell hooks |
 | `daemons.md` | Project Daemons (`[daemons]`) — daemons, providers, presets, ports |
@@ -115,7 +119,7 @@ Everything else lives in `skills/mise/references/`, one file per topic. Each fil
 | `bootstrap.md` | Machine Bootstrap (Developer Setup) — `[bootstrap]`, dotfiles, dotfile groups, dotfiles history |
 | `oci.md` | OCI Container Images |
 | `settings.md` | Configuration and Settings — file hierarchy, key settings reference, min_version, automatic env vars |
-| `deps.md` | Dependency Preparation (`[deps]`) |
+| `deps.md` | Dependency Preparation (`[deps]`) and `mise deps upgrade` |
 | `monorepo.md` | Monorepo Tasks and Workspace Graph |
 | `agent-skills.md` | Agent Skills — `mise skills` linking, skill settings, declared `[skills]`, locking |
 | `deprecations.md` | Deprecation Calendar — removal versions taken from mise's source |

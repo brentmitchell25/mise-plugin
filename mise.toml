@@ -79,7 +79,7 @@ if [ -z "$schema" ] && [ -z "${usage_offline:-}" ]; then
   fi
 fi
 if [ -n "$schema" ] && [ -s "$schema" ]; then
-  n_settings=$(jq '[.["$defs"].settings | paths(type=="object" and has("description") and (has("properties")|not))] | length' "$schema")
+  n_settings=$(jq '[.["$defs"].settings | paths(type=="object" and has("description") and (has("properties")|not)) | select(index("additionalProperties") | not)] | length' "$schema")
   n_ns=$(jq '[.["$defs"].settings.properties | to_entries[] | select(.value.properties != null)] | length' "$schema")
   n_keys=$(jq '.properties | keys | length' "$schema")
   for f in "$readme" "$plugin" "$skill_dir"; do
