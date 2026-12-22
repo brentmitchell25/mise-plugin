@@ -92,7 +92,7 @@ After all six agents return their findings, update the skill files under `skills
 3. **STRICT ENFORCEMENT: Usage Field Required** — copy this section verbatim from the current file, do not modify it
 4. **Overview** — what mise covers, the versions the skill was verified against, the top-level `mise.toml` keys. Keep the verification line's wording — `> **Verified against mise <version>** … **usage-lib <version>**` — because the next run reads its baseline from it, and change those versions only when the content has been verified against them
 5. **Reference Files** — one table row per reference file: link, when to read it, what it covers
-6. **Best Practices** — DO/DON'T patterns, complete examples
+6. **Best Practices** — DO/DON'T rules that apply to most requests, and complete examples. Put a rule about a single topic in `references/best-practices.md` instead
 
 Everything else lives in `skills/mise/references/`, one file per topic. Each file starts with its `##` section heading and a contents list, and links to other files by relative path (`dev-tools.md#lockfiles-miselock`, `../SKILL.md#best-practices`):
 
@@ -122,6 +122,7 @@ Everything else lives in `skills/mise/references/`, one file per topic. Each fil
 | `deps.md` | Dependency Preparation (`[deps]`) and `mise deps upgrade` |
 | `monorepo.md` | Monorepo Tasks and Workspace Graph |
 | `agent-skills.md` | Agent Skills — `mise skills` linking, skill settings, declared `[skills]`, locking |
+| `best-practices.md` | Best Practices by Topic — Do/Don't rules grouped by topic |
 | `deprecations.md` | Deprecation Calendar — removal versions taken from mise's source |
 
 Suffix a section title with "(Experimental)" while its feature is experimental, and drop the suffix when the feature stabilizes.
