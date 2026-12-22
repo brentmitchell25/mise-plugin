@@ -3,6 +3,9 @@
 **Contents**
 
 - [All Task Fields](#all-task-fields)
+- [Retries (retry)](#retries-retry)
+- [Per-Task enable_tools](#per-task-enable_tools)
+- [Built-in Shell (shell = "mise")](#built-in-shell-shell--mise)
 - [Structured run Array](#structured-run-array)
 - [Structured depends with Args/Env](#structured-depends-with-argsenv)
 - [Task Locks (lock)](#task-locks-lock)
@@ -22,8 +25,11 @@
 | `run` | `string \| string[] \| ({task: string, args?: string[], env?: object} \| {tasks: string[]} \| {parallel: string[]} \| string)[]` | — | Command(s) to execute. The only required property. Shorthand task arrays may mix entries: `tasks.ci = [{ task = "lint" }, "echo done"]` (2026.10.7). `{ parallel = [...] }` runs inline scripts concurrently (2026.12.0) — see [Structured run Array](#structured-run-array). |
 | `run_windows` | same as `run` | — | Windows-specific override. **`run_windows = []` skips the task on Windows** (2026.10.18). |
 | `file` | `string` | — | External script path (local, HTTP, or Git URL) |
-| `shell` | `string` | `task_config.shell`, else `sh -o errexit -c` (Unix) / `cmd /c` (Windows) | Interpreter. TOML-tasks only. E.g., `"bash -c"`, `"node -e"`. Since 2026.9.3, *simple* inline commands on Unix (`node build.js`) run **directly without `sh`** unless a `shell` is set explicitly, or the command uses shell syntax, builtins, or sandboxing. |
+| `shell` | `string` | `task_config.shell`, else `sh -o errexit -c` (Unix) / `cmd /c` (Windows) | Interpreter. E.g., `"bash -c"`, `"node -e"`. The exact value `"mise"` selects the [built-in shell](#built-in-shell-shell--mise) (2026.12.10, experimental), the only value a file task can use (`#MISE shell="mise"`). Since 2026.9.3, *simple* inline commands on Unix (`node build.js`) run **directly without `sh`** unless a `shell` is set explicitly, or the command uses shell syntax, builtins, or sandboxing. |
 | `usage` | `string` | — | Usage spec for arguments/flags. TOML-tasks only. |
+
+| `retry` | `integer` | `0` | **2026.12.9, experimental.** Rerun failed commands up to N more times. See [Retries](#retries-retry). |
+| `shard` | `string \| string[]` | — | **2026.12.10, experimental.** Files that `mise run --shard K/N` splits. See [Sharding](scaling-tasks.md#sharding---shard). |
 
 #### Metadata
 
@@ -49,6 +55,9 @@
 | `env` | `table` | — | Task-specific env vars (**NOT passed to depends**). Supports sops/age-encrypted values and `_.file`. Values can read the task's own `vars` (`{{ vars.region }}`, 2026.11.15). |
 | `pass_through_env` | `string[]` | — | **Experimental.** Ambient env vars (wildcards allowed) passed through **without** affecting the cache key (tokens, CI vars). Only matters under env sandboxing (`deny_env`/`deny_all`/`allow_env`) — without it every ambient var passes anyway. |
 | `tools` | `table` | — | Tools to install before running. `run` can reference them with `{{ tools.jq.path }}` (2026.11.15). |
+| `enable_tools` | `string[]` | unset (all `[tools]`) | **2026.12.10.** Put only these `[tools]` entries on the task's `PATH` and in its cache key. See [Per-Task enable_tools](#per-task-enable_tools). |
+| `matrix` | `{tool: string[]}` | — | **2026.12.9, experimental.** Run once per combination of tool versions. See [Matrix Runs](scaling-tasks.md#matrix-runs). |
+| `packages` | `{name: version}` | — | **2026.12.15, experimental.** Native libraries for this task; needs a lock entry (`mise lock`). See [Native Packages](packages.md). |
 | `vars` | `table` | — | Task-local vars that override `[vars]` |
 | `daemons` | `bool \| string \| string[]` | — | **Experimental (2026.9.12+).** Project daemons that must be running and ready before the task body runs. `true` = every daemon in this project's `[daemons]`. See [Tasks That Require Daemons](daemons.md#tasks-that-require-daemons). |
 | `secrets` | `string \| string[]` | — | **Experimental (2026.10.4).** fnox keys (`^[A-Za-z_][A-Za-z0-9_]*$`) granted to **this task only** — never inherited by `depends`, `depends_post`, or `run = [{ task }]` subtasks. Needs top-level `[secrets.fnox]` and `experimental = true`. See [Task-Scoped Secrets](#task-scoped-secrets-experimental). |
@@ -106,6 +115,53 @@ These are **flat top-level task fields**, not a nested `sandbox` table. In a `#M
 | `timeout` | `string` | — | Max duration **per command** (each `run` entry, and the file-task script — verified: `run = ["sleep 1.5","sleep 1.5"]` with `timeout = "2s"` succeeds); a `{ task = … }` step uses the referenced task's own timeout. The global `task.timeout` is a **whole-run** limit — when both apply the shorter wins; `--timeout` overrides. Tera supported. On expiry: SIGTERM, then SIGKILL after 5s (Windows: Ctrl+C, 5s grace, then tree kill). A timed-out task **fails even if it exits 0** (2026.10.2). Accepted in `#MISE` headers since 2026.10.14. |
 | `extends` | `string` | — | Name of a `[task_templates.*]` entry to inherit from (single string; no multiple inheritance) |
 
+### Retries (`retry`)
+
+Added **2026.12.9**, **experimental** — with `experimental` off, a task with `retry` above 0 errors.
+
+```toml
+[tasks.test]
+run = "cargo test"
+retry = 2            # up to 3 attempts
+```
+
+- A task that fails and then passes counts as success but is reported **flaky**: listed at the end of the run, status `flaky` in `--report-file`, and full output under `--output summary`.
+- `mise run --retry N` overrides every task's `retry`; `--retry 0` turns retries off.
+- Each attempt reruns all `run` entries with the same env and locks. `timeout` applies per attempt, `mise run --timeout` to all attempts together.
+- Not retried: stopped tasks (Ctrl-C, run timeout, sibling failure), `interactive` tasks, and tasks whose `run` starts other tasks or `parallel` scripts.
+- Works in `#MISE retry=2` headers, task templates (a task's `retry = 0` overrides), and `[monorepo.task_defaults]`.
+
+### Per-Task `enable_tools`
+
+Added **2026.12.10** (stable). Narrows `[tools]` for one task, so bumping a tool it never calls doesn't invalidate its cache:
+
+```toml
+[tasks.lint-shell]
+enable_tools = ["shellcheck"]
+run = "shellcheck scripts/*.sh"
+```
+
+- The task's own `tools`, matrix tools, and `--tool` are always included. `[]` means none of the config's tools.
+- Name tools as `[tools]` does (`shellcheck` doesn't match `aqua:koalaman/shellcheck`); unmatched names warn. List a backend's runtime too (`node` for `npm:prettier`). It doesn't apply to dependencies.
+- ⚠️ This is not isolation: tools already on the inherited `PATH` or behind shims still run, and aren't in the cache key.
+- The file defining the task is always in its cache key, so this saves cache misses only when tool versions live in another file (`.tool-versions`, `conf.d`).
+- ⚠️ A value of the wrong type in a `#MISE` header only warns, and the task then runs with **all** tools.
+
+### Built-in Shell (`shell = "mise"`)
+
+Added **2026.12.10**, **experimental**. mise runs the script itself with [`deno_task_shell`](https://github.com/denoland/deno_task_shell), identically on Linux, macOS, and Windows, with no bash needed. Opt in per task (`shell = "mise"`), per project (`[task_config] shell = "mise"`), per run (`mise run --shell mise build`), or per file task (`#MISE shell="mise"`). Docs: `https://mise.jdx.dev/tasks/builtin-shell.html`.
+
+| Supported | |
+|-----------|---|
+| Operators | `;` `&&` `\|\|` `&` `\|` `\|&` `!`, subshells `( )` |
+| Redirects | `>` `>>` `<` `2>&1` `&>` (`/dev/null` on Windows too); one per command |
+| Expansion | `$NAME`, `$?`, `$(...)`, backticks, `~`, `{a,b}`, globs including `**` |
+| Builtins | `cat` `cd` `cp` `echo` `exit` `export` `unset` `head` `mkdir` `mv` `pwd` `rm` `set` `shopt` `sleep` `test` `true` `false` `:` `xargs` |
+
+- **Parse errors:** `if`, `case`, `for`, `while`, `until`, here-docs, and the specials `$$` and `$#`.
+- 🔴 **Silently different:** `${NAME}` and `${NAME:-x}` stay **literal**, so the usual `${usage_env?}` doesn't work — write `$usage_env`. `$((1+1))` isn't arithmetic, and `ls`, `grep`, `sed`, `source`, `trap`, `read`, and `wait` aren't builtins.
+- Executable file tasks on Unix still run under their shebang unless `use_file_shell_for_executable_tasks` is set. Hooks, `postinstall`, and template `exec()` never use this shell.
+
 ### Structured `run` Array
 
 Mix inline scripts with task references, including parallel sub-task execution:
@@ -130,7 +186,7 @@ run = [
 ]
 ```
 
-- Each script runs with the task's `dir`, `env`, `tools`, `shell`, `secrets`, and `usage_*` values (and inside its `cache.sandbox`, if set); `jobs` caps how many run at once. Output lines are labeled `[check#1]`, `[check#2]`, …
+- Each script runs with the task's `dir`, `env`, `tools`, `shell`, `secrets`, and `usage_*` values (and inside its `cache.sandbox`, if set); `jobs` caps how many run at once. Scripts are named `[check#1]`, `[check#2]`, …, and output lines carry that label only in labelling styles such as `prefix` (see [Output Modes](running-tasks.md#output-modes))
 - One failing script **stops the others** and fails the task; later `run` entries don't run. With `mise run --continue-on-error` the other scripts **finish**, and the task still fails (verified on 2026.12.0).
 - Task arguments are **not appended** to parallel scripts — declare a `usage` spec and read `${usage_*}` (verified: `mise run check extra` drops `extra`).
 - The task's `sources` check and cache entry cover the parallel scripts. They are not `depends` edges, so `mise tasks deps` doesn't show them. The step table takes no other keys.
@@ -265,9 +321,9 @@ run = "pytest --cov"       # overrides the template's run
 
 | Behavior | Fields |
 |----------|--------|
-| **Full override** (task wins, no merging) | `run`, `run_windows`, `depends`, `depends_post`, `wait_for`, `sources`, `outputs`, `cache`, `output`, `alias` |
-| **Override if set locally** | `dir`, `description`, `shell`, `timeout`, `silent`, `confirm`, `watch`, `daemons`, `lock`, `skip_if`, `file` (`run` is ignored when either side sets `file`) |
-| **Deep merge** (per key; task wins) | `tools`, `env`, `vars` |
+| **Full override** (task wins, no merging) | `run`, `run_windows`, `depends`, `depends_post`, `wait_for`, `sources`, `outputs`, `cache`, `output`, `alias`, `matrix`, `shard` |
+| **Override if set locally** | `dir`, `description`, `shell`, `timeout`, `silent`, `confirm`, `watch`, `daemons`, `lock`, `skip_if`, `retry`, `enable_tools`, `file` (`run` is ignored when either side sets `file`) |
+| **Deep merge** (per key; task wins) | `tools`, `env`, `vars`, `packages` |
 | **Concatenated** | `usage` — **template's flags first, then the task's** (2026.9.11+) |
 | **Compose / combine** | sandbox `deny_*` (incl. `deny_unix`) compose — a task can't turn off a template's restriction; `allow_*` (incl. `allow_unix`), `pass_through_env`, and `tags` combine (template's entries first, then the task's) |
 | **Not accepted on templates** | `hide`, `interactive`, `quiet`, `raw`, `raw_args` (warn as unknown — set per task); `extends` (no chaining); **`secrets` is a config error** |
@@ -321,7 +377,7 @@ includes = [
 | Key | Type | Default | Notes |
 |-----|------|---------|-------|
 | `dir` | string | — | Default dir for all tasks in scope |
-| `shell` | string | — | Project-scoped default shell; task-level `shell` wins |
+| `shell` | string | — | Project-scoped default shell; task-level `shell` wins. `"mise"` is the [built-in shell](#built-in-shell-shell--mise) (2026.12.10, experimental) |
 | `cascade` | bool | `false` | Cascade `dir`, `shell`, `cache`, `global_inputs`, `global_env`, `global_pass_through_env`, `input_groups`, `includes`, `excludes`, and `rust_cache` to descendant config roots. A descendant's non-empty `global_inputs` replaces; `input_groups` merge by name (nearest wins); a descendant `cascade = false` stops inheriting. |
 | `includes` | string[] | the five default task dirs | Local paths, `git::` (experimental), or `oci::` refs; Tera-rendered. **Last entry wins** on name collision |
 | `excludes` | string[] | `[]` | Config-root-relative paths or globs excluded from **file-task discovery**. Task dirs are searched recursively and every non-mise `.toml` in them loads as a task file — exclude `pyproject.toml`/`Cargo.toml` copies this way. The closest config defining `excludes` replaces inherited ones; `excludes = []` clears them. |

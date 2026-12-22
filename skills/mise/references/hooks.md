@@ -28,7 +28,7 @@
 
 **Working directory (2026.10.19, breaking):** spawned `enter`/`leave` (and `watch_files`) commands run in the **project root**, even when you enter or leave through a subdirectory; `cd` hooks run in the directory the shell moved to; current-shell `script` hooks run in the shell's cwd — refer to project files via `$MISE_PROJECT_ROOT`. Hook commands are Tera templates rendered **once, at load** (`enter = "echo {{config_root}}"`); their output goes to stderr; a failing hook warns and the remaining hooks still run.
 
-**Disable hooks** with the root-level `--no-hooks` flag (`mise --no-hooks install`, not `mise install --no-hooks`), `MISE_NO_HOOKS=1`, `no_hooks = true`, or `MISE_SAFE=1` (none affect a tool's own `postinstall` option; they also skip `preuninstall`/`postuninstall`). Spawned hook commands, task hooks, and watch-file tasks run with `MISE_NO_HOOKS=1` so a nested `mise` doesn't re-run hooks.
+**Disable hooks** with the root-level `--no-hooks` flag (`mise --no-hooks install`, not `mise install --no-hooks`), `MISE_NO_HOOKS=1`, `no_hooks = true`, or `MISE_SAFE=1`; all of them skip `preuninstall`/`postuninstall` hooks too. The flag, variable, and setting don't affect a **tool's own** `postinstall`/`preuninstall`/`postuninstall` options, but safe mode does: installing a tool that has a `postinstall` errors, and its uninstall commands are skipped. Spawned hook commands, task hooks, and watch-file tasks run with `MISE_NO_HOOKS=1` so a nested `mise` doesn't re-run hooks.
 
 ### Syntax
 
@@ -182,5 +182,12 @@ go = { version = "1.24", postinstall = { run = "go install golang.org/x/tools/go
 ```
 
 `when = "install"` (default, also the string form) runs only on a fresh install or repair; `when = "always"` re-runs on every explicit install (once per tool request; skipped on dry runs).
+
+**Per-tool uninstall commands (2026.12.9):** `preuninstall` and `postuninstall` run for each version mise removes (`uninstall`, `prune`, `unuse`, `upgrade`) with `MISE_TOOL_NAME`, `MISE_TOOL_VERSION`, and `MISE_TOOL_INSTALL_PATH`. They are recorded at install time, so they still run after the config entry is deleted. A failure only warns.
+
+```toml
+[tools]
+node = { version = "24", postuninstall = 'rm -f ~/.node-"$MISE_TOOL_VERSION"' }
+```
 
 > **Hooks from a remote [`include`](settings.md#remote-config-includes-include) fragment** run **before** the including file's hooks of the same type.

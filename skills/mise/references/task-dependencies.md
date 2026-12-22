@@ -120,7 +120,9 @@ run = "tsc --build"
 
 With the same setting, a uv-workspace member task that lists `../../uv.lock` or the root `pyproject.toml` in `sources` is no longer stale when only **other** members' locked dependencies change (2026.12.6). The artifact-cache key still hashes both files whole.
 
-> A [workspace-graph](monorepo.md#workspace-project-graph) edge adds nothing to freshness or the cache key — a task that reads another project's files must list them in `sources` (`"../api/routes.json"`).
+> A [workspace-graph](monorepo.md#workspace-project-graph) edge adds nothing to freshness or the cache key — a task that reads another project's files must list them in `sources` (`"../api/routes.json"`) or use a `^` glob.
+
+**Upstream sources (`^glob`, 2026.12.8):** in a workspace graph, `sources = ["src/**", "^src/**"]` also applies the glob to every upstream project, transitively, so a change in a library makes its consumers' tasks stale. `!^glob` excludes. It needs `monorepo_root = true` (an error otherwise) and works in tasks, templates, and root task defaults, but not in `global_inputs` or `input_groups`. A project with no upstreams drops the entry; if `sources` ends up empty, the task always runs. `mise tasks info` shows the expansion. Write a literal name starting with `^` as `./^name`.
 
 Enable content-hash (blake3) checking instead of mtime via `task.source_freshness_hash_contents = true` (more accurate, slower). `task.source_freshness_equal_mtime_is_fresh = true` treats equal source/output mtime as fresh.
 

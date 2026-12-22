@@ -4,10 +4,12 @@
 
 - [Agent Skills ([skills], mise skills)](#agent-skills-skills-mise-skills)
   - [Skills Shipped by Tools](#skills-shipped-by-tools)
+  - [Built-in mise Skill](#built-in-mise-skill)
   - [Linking Skills (mise skills sync)](#linking-skills-mise-skills-sync)
   - [Skill Settings](#skill-settings)
   - [Declared Skills ([skills], Experimental)](#declared-skills-skills-experimental)
   - [Adding Skills (mise skills add)](#adding-skills-mise-skills-add)
+  - [Removing Skills (mise skills remove)](#removing-skills-mise-skills-remove)
   - [Following Releases (version)](#following-releases-version)
   - [Patching a Fetched Skill (patches)](#patching-a-fetched-skill-patches)
   - [Local Skills (path:)](#local-skills-path)
@@ -15,7 +17,7 @@
   - [Upgrading Declared Skills](#upgrading-declared-skills)
   - [Safety](#safety)
 
-A skill is a directory holding `SKILL.md` and its supporting files, in the Agent Skills format. mise gets skills from two places: tools installed through the [`packslip:` backend](dev-tools.md#packslip-backend-preferred-where-available) that ship a skill matching their version, and (since **2026.12.3**, experimental) skills you declare in `[skills]` from a GitHub repository or a local directory. `mise skills sync` links both kinds where your agent reads skills. Docs: `https://mise.jdx.dev/dev-tools/packslip-resources.html#skills`.
+A skill is a directory holding `SKILL.md` and its supporting files, in the Agent Skills format. mise gets skills from three places: its own [built-in skill](#built-in-mise-skill), tools installed through the [`packslip:` backend](dev-tools.md#packslip-backend-preferred-where-available) that ship a skill matching their version, and (since **2026.12.3**, experimental) skills you declare in `[skills]` from GitHub (Enterprise included), any git repository, or a local directory. `mise skills sync` links them where your agent reads skills. Docs: `https://mise.jdx.dev/dev-tools/packslip-resources.html#skills`.
 
 ### Skills Shipped by Tools
 
@@ -27,6 +29,12 @@ mise skills sync                           # link them where your agent looks (-
 ```
 
 > Since **2026.10.1** a packslip install **fails** if a declared skill can't be fetched; the next install fetches only the missing skills. `mise skills ls`/`sync` name each declared-but-missing skill with the reason (`skills.fetch` off, exec-only with `packslip.exec` off, or a failed download — reinstall the tool). **usage 6.12** itself ships a version-matched skill: `mise use usage && mise skills sync`.
+
+Set the tool option `skills = false` (2026.12.8) to keep a tool but not its skills.
+
+### Built-in mise Skill
+
+Since **2026.12.10** the binary carries a `mise` skill matching its own version (instructions plus every docs page as Markdown). `mise skills ls` lists it, but only `mise skills sync --global` or `--dir <DIR>` links it. `skills.builtin = false` turns it off; a declared or tool-shipped skill named `mise` replaces it.
 
 ### Linking Skills (`mise skills sync`)
 
@@ -48,6 +56,8 @@ mise no longer visits a directory you take off `skills.dirs` — remove its link
 
 **Global tools (2026.11.0):** with `skills.auto_sync`, `mise use -g` links a global tool's skills under `$HOME`, and `mise install`/`upgrade` keep those home links current. A project directory gets only the tools its own config declares (and any a `MISE_<TOOL>_VERSION` variable selects) — global-only tools link only under home (2026.11.2; stale project links stay until `mise skills sync --prune`). `mise skills sync --global` links only tools from global and system config. Automatic sync needs a mise project root; changing directories doesn't trigger it.
 
+**`mise skills sync --agents-md` (2026.12.11)** adds one line pointing agents at [`mise status`](dev-tools.md#cli-commands-for-tools) to the project's `AGENTS.md` (or `CLAUDE.md` if only that exists; creates `AGENTS.md` if neither does). It does nothing when the file already mentions `mise status`.
+
 ### Skill Settings
 
 | Setting | Type | Default | Description |
@@ -56,6 +66,7 @@ mise no longer visits a directory you take off `skills.dirs` — remove its link
 | `skills.dir` | path | unset | Directory `mise skills sync` links into (rule above) |
 | `skills.dirs` | string[] | unset | **2026.12.4** (`MISE_SKILLS_DIRS`). Link into several directories instead of `skills.dir` |
 | `skills.global_dirs` | string[] | unset | **2026.12.4** (`MISE_SKILLS_GLOBAL_DIRS`). Directories under `$HOME` for `--global` and `mise use -g`; defaults to `skills.dirs` |
+| `skills.builtin` | bool | `true` | **2026.12.10** (`MISE_SKILLS_BUILTIN`). Offer mise's own `mise` skill |
 | `skills.auto_sync` | bool | `false` | Sync after `mise install`, after `mise use` changes a version, and after `mise upgrade` (within a mise project) |
 | `skills.prune` | bool | `false` | Remove links mise made for skills that are no longer active when syncing |
 | `packslip.exec` | bool | `false` | Run the installed tool to generate an exec-only resource during installation |
@@ -80,13 +91,19 @@ path = "."                                     # single-skill repo with SKILL.md
 
 | Key | Type | Default | Notes |
 |-----|------|---------|-------|
-| `source` | string | — (required) | `github:owner/repo`, or `path:<dir>` for a [local skill](#local-skills-path) (2026.12.4) |
-| `path` | string | `skills/<name>` | Directory in the repo holding `SKILL.md`; `"."` is the repo root |
+| `source` | string | — (required) | `github:owner/repo`; `github:host/owner/repo` for a host in the global `github.enterprise_hosts` (2026.12.7); `git::<url>` for any git repository, using git's own auth (2026.12.8); or `path:<dir>` for a [local skill](#local-skills-path) (2026.12.4) |
+| `path` | string | `skills/<name>` | Directory in the repo holding `SKILL.md`; `"."` is the repo root; `"skills/*"` takes every child directory with a `SKILL.md` (2026.12.8) |
 | `ref` | string | default branch | Branch, tag, or commit. Can't be combined with `version` |
-| `version` | string | — | **2026.12.4.** Follow GitHub releases: `latest`, a version, or a prefix |
+| `version` | string | — | **2026.12.4.** Follow GitHub releases: `latest`, a version, or a prefix. Not available for `git::` sources |
+| `exclude` | string[] | `[]` | **2026.12.9.** Globs, relative to the skill directory, left out of the linked copy (applied before `patches`; matching `SKILL.md` is an error). The lock still pins all files |
+| `frontmatter` | table | — | **2026.12.9.** Keys merged into the `SKILL.md` frontmatter after patches |
+| `frontmatter_remove` | string[] | `[]` | **2026.12.9.** Frontmatter keys to remove |
+| `dirs` | string[] | all | **2026.12.8.** Subset of `skills.dirs` (`global_dirs` for a global skill) to link into; `--dir` ignores it |
 | `patches` | string[] | `[]` | **2026.12.6.** Unified diffs applied in order to a copy of the fetched skill |
 
-A `path:` source takes none of `path`, `ref`, `version`, or non-empty `patches`.
+A `path:` source takes none of `path`, `ref`, `version`, `exclude`, `patches`, or `frontmatter`.
+
+**Directory entries** (`path = "skills/*"`, 2026.12.8) use one commit for all their skills. Each skill links under its directory name, and the table key is only a label. `exclude`, `frontmatter`, `ref`, and `version` apply to every member; `patches` isn't allowed — declare that skill on its own, which wins over the directory entry.
 
 ```bash
 mise install       # with no tool argument, also fetches declared skills (a failed skill fails the command
@@ -103,11 +120,16 @@ Added **2026.12.4**. `mise skills add [FLAGS] <SOURCE> [PATH]...` writes `[skill
 mise skills add https://github.com/anthropics/skills/tree/main/skills/pdf
 #   → [skills.pdf] source = "github:anthropics/skills", ref = "main"
 mise skills add github:jdx/hk skills/hk-configure skills/hk-debug
+mise skills add --all github:jdx/hk          # 2026.12.8: one entry per skill in skills/ (else the whole repo)
 mise skills add --global https://github.com/org/repo/tree/v1.2.0/skills/foo
 mise skills add https://github.com/SpillwaveSolutions/design-doc-mermaid   # root skill → path = "."
 ```
 
 Flags: `-g/--global`, `-p/--path <PATH>` (config file or directory — runs as if `--cd` there), `-e/--env <ENV>`, `--ref <REF>`, `--name <NAME>` (single skill), `-n/--dry-run`, `--minimum-release-age <DUR|DATE>`. Each skill is fetched **before** the config is written, so a path without `SKILL.md` leaves the config unchanged; the skill is recorded in `mise.lock` as `mise install` would. An entry with the same name is replaced; `path` is omitted when it's `skills/<name>`. A branch name containing `/` needs `--ref`.
+
+### Removing Skills (`mise skills remove`)
+
+Added **2026.12.11**. `mise skills remove <NAME>…` (alias `rm`; `-g`, `-p`, `-e`) deletes `[skills]` entries and keeps comments. Links go at the next `mise skills sync --prune` (at once with `skills.auto_sync` + `skills.prune`), and the lock entry at the next `mise lock`.
 
 ### Following Releases (`version`)
 
@@ -118,6 +140,8 @@ A `ref` naming a tag stays on that tag. `version` moves with GitHub releases, se
 source = "github:jdx/hk"
 version = "2"
 ```
+
+**Bumping (2026.12.12):** `mise upgrade --bump` or `mise skills upgrade --bump [NAME]` rewrites `version` to the newest release at the same precision (`"2.12"` → `"2.17"`), respecting `minimum_release_age`; `mise outdated --bump` lists candidates. Skills with a `ref` and skills under `locked` are left alone.
 
 ### Patching a Fetched Skill (`patches`)
 
@@ -175,7 +199,7 @@ mise lock --bump     # move every tool and skill to the newest its config allows
 
 ```bash
 mise upgrade                       # tools and skills (not when tools are named, or with --interactive/--vulnerable)
-mise skills upgrade                # every declared skill (-g, -n/--dry-run, --minimum-release-age)
+mise skills upgrade                # every declared skill (-g, -n/--dry-run, -b/--bump, --minimum-release-age)
 mise skills upgrade web-design-guidelines
 mise outdated                      # lists skills as skill:<name> (--json: a shadowed global one is skill:<name>:global)
 ```
@@ -184,4 +208,4 @@ An upgrade re-resolves `ref`/`version`, fetches the new commit, and records it i
 
 ### Safety
 
-A skill is instructions (and often scripts) your coding agent acts on — read what you declare. mise downloads and links; it runs nothing from a skill. Symlinks and submodules are dropped, downloaded files aren't made executable, and a skill directory may hold at most 1024 entries (fewer than 1000 per directory). Private repos are read with your GitHub token. **Safe mode** ignores a project's `[skills]`; the `config` category of **paranoid mode** requires `ref` to be a full commit SHA (see [Sandboxing](sandboxing.md#paranoid-mode-paranoid--mise_paranoid)).
+A skill is instructions (and often scripts) your coding agent acts on — read what you declare. mise downloads and links; it runs nothing from a skill. Symlinks and submodules are dropped, downloaded files aren't made executable, and a skill directory may hold at most 1024 entries (fewer than 1000 per directory). Private repos are read with your GitHub token. **Safe mode** ignores a project's `[skills]`, except that `mise lock` still pins them (2026.12.10; not `git::` sources or skills patched from outside the project); the `config` category of **paranoid mode** requires `ref` to be a full commit SHA (see [Sandboxing](sandboxing.md#paranoid-mode-paranoid--mise_paranoid)).

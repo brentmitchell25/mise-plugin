@@ -20,7 +20,7 @@
 
 The `usage` field uses [KDL-inspired syntax](https://usage.jdx.dev/) to define arguments, flags, and completions.
 
-> 🔴 **Version context (verified 2026-12-10).** mise 2026.12.6 bundles **usage-lib 7.6.0** (2026.10.4 → 6.12.1, 2026.10.6 → 7.0.0, 2026.10.16 → 7.1.0, 2026.10.25 → 7.1.4, 2026.11.5 → 7.3.0, 2026.11.10 → 7.4.0, 2026.11.15 → 7.4.1, **2026.12.1 → 7.5.0**, **2026.12.6 → 7.6.0**; mise's own CLI spec still declares `min_usage_version "6.11"`). **The usage 6 → 7 major bump changes nothing a mise task author writes** — its breaking changes (derive macros no longer read `Cargo.toml`, `usage generate fig` removed, `usage-argv` internals) are Rust-library/CLI concerns. Since then: **7.1.5** makes a multi-target or repeated relationship property a load-time error (below); **7.2.0** adds one spec node, [`unknown_env`](#unknown-environment-variables-unknown_env), and offers `-h/--help`/`-V/--version` in flag completion; **7.3.0** (a shared `completion` subcommand) and 7.2.0's `setting=` flag key are Rust-library features — mise rejects `setting` (`unsupported flag key setting`, re-verified on 2026.12.6); **7.4.0** enforces [parent flag rules under subcommands](#subcommands-cmd-block), handles a `help` word on commands with subcommands, lets the spec decide whether `-h`/`--help` mean help, and adds `usage lint -q/--quiet`; **7.5.0** adds the [`env` node](#declaring-environment-variables-env-node) (works in mise 2026.12.1+) and faster spec loading — its flag-only completion on an empty word does **not** reach `mise run <task> <Tab>` (mise still offers files; type `-` to list flags); **7.6.0** adds `~`/`$VAR/` and dotfile [path completion](#custom-completions-complete) (live in mise tasks) and KDL `config` files (a Rust-library feature — inert in mise). In **2026.8.11** mise migrated its *own* CLI parser, help output, and shell completions from clap to usage-rs.
+> 🔴 **Version context (verified 2026-12-21).** mise 2026.12.15 bundles **usage-lib 7.6.0** (usage 7.6.1 and 7.7.0 are released but not bundled; neither changes task specs) (2026.10.4 → 6.12.1, 2026.10.6 → 7.0.0, 2026.10.16 → 7.1.0, 2026.10.25 → 7.1.4, 2026.11.5 → 7.3.0, 2026.11.10 → 7.4.0, 2026.11.15 → 7.4.1, **2026.12.1 → 7.5.0**, **2026.12.6 → 7.6.0**; mise's own CLI spec still declares `min_usage_version "6.11"`). **The usage 6 → 7 major bump changes nothing a mise task author writes** — its breaking changes (derive macros no longer read `Cargo.toml`, `usage generate fig` removed, `usage-argv` internals) are Rust-library/CLI concerns. Since then: **7.1.5** makes a multi-target or repeated relationship property a load-time error (below); **7.2.0** adds one spec node, [`unknown_env`](#unknown-environment-variables-unknown_env), and offers `-h/--help`/`-V/--version` in flag completion; **7.3.0** (a shared `completion` subcommand) and 7.2.0's `setting=` flag key are Rust-library features — mise rejects `setting` (`unsupported flag key setting`, re-verified on 2026.12.6); **7.4.0** enforces [parent flag rules under subcommands](#subcommands-cmd-block), handles a `help` word on commands with subcommands, lets the spec decide whether `-h`/`--help` mean help, and adds `usage lint -q/--quiet`; **7.5.0** adds the [`env` node](#declaring-environment-variables-env-node) (works in mise 2026.12.1+) and faster spec loading — its flag-only completion on an empty word does **not** reach `mise run <task> <Tab>` (mise still offers files; type `-` to list flags); **7.6.0** adds `~`/`$VAR/` and dotfile [path completion](#custom-completions-complete) (live in mise tasks) and KDL `config` files (a Rust-library feature — inert in mise). In **2026.8.11** mise migrated its *own* CLI parser, help output, and shell completions from clap to usage-rs.
 >
 > **Nothing is compiled out.** Since **2026.8.13** mise depends on `usage-cli`, whose manifest enables usage-lib's `validation` and `unstable_choices_env` features; Cargo unifies features across the build, so mise's single usage-lib gets them. `validate=` and `choices env=` **work and are enforced** (see [Validation and Env-Backed Choices](#validation-and-env-backed-choices)).
 >
@@ -49,6 +49,7 @@ Every attribute is accepted both as a prop (`arg "<f>" key=value`) and as a chil
 | `var` | boolean | `#false` | Variadic mode (accept multiple values). Shorthand: `"<name>..."` |
 | `var_min` | integer | none | Minimum values when variadic |
 | `var_max` | integer | none | Maximum values when variadic |
+| `sigil` | string | none | Variadic only. Words starting with the sigil are collected from anywhere ahead of the normal args, sigil stripped |
 | `choices` | **child node only** | none | Restrict to enumerated set — `arg "<x>" { choices "a" "b" }`. **The inline `arg "<x>" choices "a" "b"` form is silently ignored.** `choices strict=#false "a" "b"` **suggests** without rejecting other values (v6); `ignore_case=#true` accepts any case but does **not** normalise the value. `choices env="VAR"` reads the set from an env var; `choices run="cmd"` from a command's output (6.12) — see [Dynamic Choices](#dynamic-choices-env-and-run). |
 | `validate` / `validate_error` | string (expr) | none | Expression checked against `value` (e.g. `int(value) >= 1`, `value matches '^[a-z]+$'`, plus `date(value) > date('2030-01-01')`, `fromJSON(value).a == 1`, `fromBase64(value) == 'hi'` — all verified); `validate_error` is the message. **Works in mise** (see [Validation and Env-Backed Choices](#validation-and-env-backed-choices)). |
 | `complete` | child node | none | **6.12.** Completion attached directly to this arg — `arg "<x>" { complete run="…" }`. Beats a same-named top-level `complete`. |
@@ -257,7 +258,7 @@ Short flags show their help in completion menus (usage 7.0.2: `-v  Verbose outpu
 
 **Resolution order per arg:** `choices` (literal/`env=`/`run=`) → nested `complete` → top-level named `complete` → arg name as built-in type → file fallback. (Older versions let the `<file>` name win over `choices`; it no longer does.)
 
-> 🔴 **One broken spec breaks completion for EVERY task.** If any task in scope has an invalid `usage` (or uses `clause`, or a TOML `usage` with an un-escaped `{{ }}`), `mise run <TAB>` falls back to file names for all tasks. Running the other tasks still works. Run `mise tasks validate` (which fails on usage parse errors since 2026.9.15) to find it — but note validate does **not** catch `clause` (it reports every task valid) nor an inline `choices` that is silently dropped.
+> 🔴 **A `clause` spec breaks completion for EVERY task** — `mise run <TAB>` and every task's arguments fall back to file names (running the other tasks still works), and `mise tasks validate` reports nothing. Any other invalid `usage` (unsupported key, un-escaped `{{ }}` in TOML, bad `select`) costs only **that task** its arguments and completion, with a `WARN` on stderr, and `mise tasks validate` fails on it. Validate also misses an inline `choices` that is silently dropped.
 
 **Example — values derived from the filesystem, the second depending on the first:**
 
@@ -309,7 +310,7 @@ Execution: `sh -c` (`cmd /c` on Windows when `sh` is absent), stdin closed, `__U
 
 mise renders a TOML task's `usage` string with **its own Tera context** (`config_root`, `cwd`, `env`, `vars`, `tools`, `mise_bin`, `xdg_*` …) **before** usage parses it. Consequences, verified on 2026.11.5:
 
-- `{{ words[PREV] }}` / `{{ usage }}` meant for usage fail when the task is parsed — `[bad] ERROR Failed to render task usage … Cannot index into an undefined value` — breaking `mise run <task>` and its `--help` ("This task does not accept any arguments"), and that task's completion falls back to files. On 2026.11.13 **other tasks still run and still complete** (completion prints a `WARN` to stderr); `mise tasks validate` reports `usage-parse-error`. (A `clause` spec, by contrast, still breaks completion for every task.)
+- `{{ words[PREV] }}` / `{{ usage }}` meant for usage fail when the task is parsed — `[bad] ERROR Failed to render task usage … Cannot index into an undefined value` — breaking `mise run <task>` and its `--help` ("This task does not accept any arguments"), and that task's completion falls back to files. **Other tasks still run and still complete** (completion prints a `WARN` to stderr); `mise tasks validate` reports `usage-parse-error`. (A `clause` spec, by contrast, still breaks completion for every task.)
 - Fix: wrap usage-time templates in `{% raw %}…{% endraw %}`.
 - Upside: mise values work in defaults — `arg "[dir]" default="{{ config_root }}/sub"`, `flag "--home <h>" default="{{ env.HOME }}"`.
 - File-task `#USAGE` lines are **not** rendered by mise; write `{{ words[PREV] }}` directly there.
@@ -454,13 +455,15 @@ cmd "production" effect="destructive" help="Deploy to production" {
 | `subcommand_precedence_over_arg` | boolean | Works for a **multi-value** flag `flag "--items <i>..."` (`--items a b done` ⇒ `cmd=done`), **not** for a repeatable `var=#true` flag (`unexpected word: b`) or variadic positionals |
 | `surface`, `available_if` | — | Metadata only — no effect in mise. (`view` and `about_md` are **top-level** nodes, not `cmd` attributes: `cmd "a" view="z"` is a hard error `unsupported cmd prop view`; at the top level `about_md` parses and does nothing, and `view` needs `root=` — without it, `a view needs the command path it promotes in root`; with it, it parses and does nothing) |
 
+A `complete "name"` node inside a `cmd` applies only to that command. `unknown_flags="error"|"value"` and `arg_required_else_help=#true` also work per `cmd`.
+
 ```
 example "mycli list --all" header="Basic usage" help="Lists everything"
 ```
 
 **Child-node-only** (never props): `flag`, `arg`, `mount`, `cmd`, `alias`, `example`, `complete`. Every prop also has a child-node form.
 
-Mounted commands do **not** inherit the mounting CLI's global flags (usage 3.5.7+), so `mise run mytask --<TAB>` no longer offers mise's own `--cd`/`--jobs`/etc., and a task flag that collides with a global is no longer shadowed.
+Mounted commands do **not** inherit mise's own global flags (usage 3.5.7+), so `mise run mytask --<TAB>` does not offer `--cd`/`--jobs`/etc., and a task flag that collides with a global is not shadowed. A `global=#true` flag declared in the task's own spec is still offered and accepted after the mounted command.
 
 ### Command Effects (`effect=`)
 
@@ -608,7 +611,7 @@ A `validate` rule runs **after defaults and env fallbacks are applied** — it i
 
 ### Still Not Implemented (do not use)
 
-These appear in usage docs but hard-error (or silently do nothing) in mise 2026.12.6 (each re-probed). Errors now carry a precise span, e.g. `unsupported arg key parse`:
+These appear in usage docs but hard-error (or silently do nothing) in mise 2026.12.15 (each re-probed). Errors now carry a precise span, e.g. `unsupported arg key parse`:
 
 | Syntax | Result in mise | Use instead |
 |--------|----------------|-------------|
@@ -672,7 +675,7 @@ cmd "test"  { use "output" }
 '''
 ```
 
-**`output` / `exit_code` / `select`** — declare what a command writes and what its statuses mean. `output`/`exit_code` are metadata for docs and MCP consumers, **but `select` is enforced**: it turns the named flag into a choice over the declared outputs (`--format bogus` → `Invalid choice for option format: bogus, expected one of human, json`), and `--help` lists them as possible values. A boolean flag can select one output with `output "json" select="--json"`. The selected flag must be declared in that `cmd` or above — `select` naming an undeclared flag is a hard spec error (`… names no flag here or above it`) that also breaks completion for every task.
+**`output` / `exit_code` / `select`** — declare what a command writes and what its statuses mean. `output`/`exit_code` are metadata for docs and MCP consumers, **but `select` is enforced**: it turns the named flag into a choice over the declared outputs (`--format bogus` → `Invalid choice for option format: bogus, expected one of human, json`), and `--help` lists them as possible values. A boolean flag can select one output with `output "json" select="--json"`. The selected flag must be declared in that `cmd` or above — `select` naming an undeclared flag is a hard spec error (`… names no flag here or above it`) for that task.
 
 ```
 cmd "check" {

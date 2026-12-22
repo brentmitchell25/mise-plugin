@@ -71,12 +71,12 @@ run = 'echo {{arg(name="x")}}'
 
 ## Overview
 
-> **Verified against mise 2026.12.6** (released 2026-12-09) and **usage-lib 7.6.0** (the version that mise bundles), using the live binary (`mise --help`, `mise backends ls`, `mise tasks info --json`, real `mise run` probes), the JSON schema and `settings.toml` at the `v2026.12.6` tag, the docs source at that tag (diffed against `v2026.12.0`), mise's Rust source for deprecation dates, and the `jdx/mise` release notes for every release from 2026.10.4 to 2026.12.6. Where docs and release notes disagree, release notes win; where both disagree with the binary, the binary wins.
+> **Verified against mise 2026.12.15** (released 2026-12-21) and **usage-lib 7.6.0** (the version that mise bundles), using the live binary (`mise --help`, `mise backends ls`, `mise tasks info --json`, real `mise run` probes), the JSON schema and `settings.toml` at the `v2026.12.15` tag, the docs source at that tag (diffed against `v2026.12.6`), mise's Rust source for deprecation dates, and the `jdx/mise` release notes for every release from 2026.10.4 to 2026.12.15. Linux-only and Windows-only behavior, remote runs, and bootstrap applies come from the docs and release notes. Where docs and release notes disagree, release notes win; where both disagree with the binary, the binary wins.
 
 mise is an all-in-one developer environment tool that manages:
 
-- **Dev tools** — install and manage language runtimes, CLIs, and build tools (19 backends)
-- **Tasks** — project-specific commands with argument handling, dependencies (by name or tag), parallel inline scripts, freshness checks, output caching (optionally sandboxed), tags, cross-run locks and lock pools, run history and logs, and JSON run reports
+- **Dev tools** — install and manage language runtimes, CLIs, and build tools (20 backends)
+- **Tasks** — project-specific commands with argument handling, dependencies (by name or tag), parallel inline scripts, freshness checks, output caching (optionally sandboxed), tags, cross-run locks and lock pools, run history and logs, JSON run reports, and (experimental) retries, tool-version matrices, CI sharding, remote runs over SSH, and a built-in cross-platform shell
 - **Environments** — manage env vars, configuration environments, dotenv files (with `find_up`), per-machine `[vars]` prompts, age/sops-encrypted values, and task-scoped fnox secrets
 - **Hooks** — run commands on directory changes, project enter/leave, tool install and uninstall
 - **Daemons** — long-lived project services (databases, brokers, dev servers, Docker/Podman containers) supervised by pitchfork, startable as a task prerequisite
@@ -87,7 +87,9 @@ mise is an all-in-one developer environment tool that manages:
 - **Dotfiles history** — Git-backed checkpoints of tracked config files, with rollback, undo, and optional sharing
 - **Shared config** — pull `[tools]`/`[env]`/`[hooks]` fragments from a git repo, OCI artifact, or zip URL with top-level `include`, and task catalogs with `task_config.includes`
 - **Tracing** — export `mise run` traces and task logs over OpenTelemetry (experimental)
-- **Agent skills** — version-matched `SKILL.md` bundles published by `packslip:` tools, plus skills declared in `[skills]` from GitHub or a local directory (experimental), locked and linked into each agent's skills directory
+- **Agent skills** — a built-in `mise` skill, version-matched `SKILL.md` bundles published by `packslip:` tools, plus skills declared in `[skills]` from GitHub, any git repository, or a local directory (experimental), locked and linked into each agent's skills directory
+- **Upgrade pull requests** — `mise upgrade --pr` with `[upgrade_prs]` groups, and `mise deps upgrade` for project lockfiles, as a Renovate/Dependabot replacement (experimental)
+- **Nix and native libraries** — `nix:` tools and `mise nix` flakes without a system Nix, and `[packages]` for C libraries (experimental)
 - **Editor support** — `mise lsp` language server for mise config files; `mise config explain` for key-by-key explanations
 - **Automatic tool updates** — keep global tools (e.g. coding agents) current within their request
 - **Monorepos** — workspace project graph inference across Cargo/uv/Go/Node, affected-task selection
@@ -100,16 +102,16 @@ mise is an all-in-one developer environment tool that manages:
 - File watching (`mise watch` rebuilds on changes)
 - Cross-platform argument handling via `usage` spec
 - Hierarchical configuration with configuration-environment support
-- 19 tool backends (aqua, packslip, github, gitlab, forgejo, npm, cargo, pypi, etc.)
-- Security verification (cosign, SLSA, GitHub Attestations, minisign, packslip signer pinning, npm provenance) — all native, no external CLIs — plus OSV vulnerability audits (`mise audit`)
+- 20 tool backends (aqua, packslip, github, gitlab, forgejo, npm, cargo, pypi, etc.)
+- Security verification (cosign, SLSA, GitHub Attestations, minisign, packslip signer pinning, npm provenance) — all native, no external CLIs — plus OSV vulnerability audits (`mise audit`) and CycloneDX SBOMs (`mise sbom`)
 - Secret management (fnox, sops, age encryption)
 
-**Top-level `mise.toml` keys** (38; authoritative, from `https://mise.jdx.dev/schema/mise.json`):
-`_`, `alias` (deprecated), `bootstrap`, `daemon_groups`, `daemon_providers`, `daemons`, `daemons_settings`, `deps`, `doctor`,
+**Top-level `mise.toml` keys** (41; authoritative, from `https://mise.jdx.dev/schema/mise.json`):
+`_`, `alias` (deprecated), `bootstrap`, `completions`, `daemon_groups`, `daemon_providers`, `daemons`, `daemons_settings`, `deps`, `doctor`,
 `dotenv` (deprecated), `dotfile_groups`, `dotfiles`, `env`, `env_file` (deprecated), `env_path` (deprecated),
 `experimental_monorepo_root` (deprecated), `history`, `hooks`, `include`, `min_version`, `monorepo`, `monorepo_root`, `oci`,
-`plugins`, `redactions`, `secrets`, `settings`, `shell_alias`, `skills`, `task_config`, `task_templates`, `tasks`, `tool_alias`, `tool_config`,
-`tools`, `vars`, `watch_files`, `wrappers`.
+`packages`, `plugins`, `redactions`, `secrets`, `settings`, `shell_alias`, `skills`, `task_config`, `task_templates`, `tasks`, `tool_alias`, `tool_config`,
+`tools`, `upgrade_prs`, `vars`, `watch_files`, `wrappers`.
 
 > There is **no `[prepare]` key** — that feature is `[deps]` (the CLI accepts `mise prepare` as an alias for `mise deps`). See [Dependency Preparation](references/deps.md#dependency-preparation-deps).
 
@@ -123,24 +125,28 @@ The full reference lives in `references/`, one file per topic. Before writing or
 |------|-----------|--------|
 | [`references/task-definition.md`](references/task-definition.md) | Writing or moving a task (TOML task or file task) | TOML-Based Tasks (in mise.toml), File-Based Tasks (executable scripts), Configuring File Tasks from TOML, Task Grouping (Namespaces), Remote Tasks |
 | [`references/usage-spec.md`](references/usage-spec.md) | Adding arguments, flags, choices, validation, or completions to a task | Positional Arguments (arg), Flags (flag), Custom Completions (complete), Accessing Arguments in Scripts, File Task Headers… |
-| [`references/task-configuration.md`](references/task-configuration.md) | Setting any task field: depends, env, tools, tags, lock, timeout, extends, vars, secrets | All Task Fields, Structured run Array (incl. `{ parallel = [...] }`), Structured depends with Args/Env, Task Locks (lock) and Lock Pools, Task Templates (extends), Global Task Configuration… |
+| [`references/task-configuration.md`](references/task-configuration.md) | Setting any task field: depends, env, tools, tags, lock, timeout, retry, shell, extends, vars, secrets | All Task Fields, Retries (`retry`), Per-Task enable_tools, Built-in Shell (`shell = "mise"`), Structured run Array (incl. `{ parallel = [...] }`), Structured depends with Args/Env, Task Locks (lock) and Lock Pools, Task Templates (extends), Global Task Configuration… |
 | [`references/running-tasks.md`](references/running-tasks.md) | Running tasks, or explaining `mise run` / `mise watch` flags, output modes, tag selection, run reports, `--at`, or task history/logs | Commands, Execution Flags, Output Modes, Select Tasks by Tag, Run Reports, Run Tasks at Another Revision (--at), Task History and Logs, mise watch Flags… |
+| [`references/scaling-tasks.md`](references/scaling-tasks.md) | Running one task across tool versions, splitting tests over CI jobs, or running a task on another machine | Matrix Runs (`matrix`), Sharding (`--shard`), Remote Execution (`--on`) — all experimental |
 | [`references/task-dependencies.md`](references/task-dependencies.md) | Ordering tasks, tag dependencies, sources/outputs freshness, `skip_if`, redactions | Dependencies, Tag Dependencies, Freshness with sources/outputs (incl. `!@gitignore`), Conditional Skip (skip_if), Redactions (Experimental), Error Handling |
 | [`references/task-caching.md`](references/task-caching.md) | Caching task outputs locally or remotely, or sandboxing a cached task to its declared inputs | Local Artifact Cache, Cache Inputs, Cache Sandbox (`cache.sandbox`), Remote Task Cache, Rust Compiler Action Cache — REMOVED (rust_cache is a no-op) |
 | [`references/task-tracing.md`](references/task-tracing.md) | Exporting task traces or logs over OpenTelemetry | Task Tracing with OpenTelemetry (Experimental) |
-| [`references/dev-tools.md`](references/dev-tools.md) | Adding or pinning tools, choosing a backend, lockfiles, shims, vulnerability audits, tool CLI commands | Backends Overview, TOML Syntax for Tools, Per-Tool Options, Backend-Specific Configuration, Lazy Tools, Lockfiles, Vulnerability Audit (mise audit)… |
+| [`references/dev-tools.md`](references/dev-tools.md) | Adding or pinning tools, choosing a backend, lockfiles, shims, shell completions, mirror credentials, vulnerability audits, SBOMs, tool CLI commands | Backends Overview, TOML Syntax for Tools, Per-Tool Options, Backend-Specific Configuration, Lazy Tools, Lockfiles, Vulnerability Audit (mise audit)… |
+| [`references/upgrade-prs.md`](references/upgrade-prs.md) | Automating tool and dependency upgrades as pull requests | `mise upgrade --pr`, the generated workflow, `[upgrade_prs]` groups, automerge, fixups |
+| [`references/nix.md`](references/nix.md) | Installing `nix:` tools, or running flakes and flake shells through mise | nix: Tools, Flakes (mise nix), Flake Shells in exec/run/env, The Store, Settings |
+| [`references/packages.md`](references/packages.md) | Declaring native libraries (zlib, openssl) for a project or a task | `[packages]`, `mise packages`, Providers, Locking and Installing |
 | [`references/environments.md`](references/environments.md) | Env vars, dotenv files, `MISE_ENV` profiles, secrets, Tera templates | Basic Variables, Special Directives (env._), Profiles / Configuration Environments (MISE_ENV), Required and Redacted Variables, Secrets (fnox, SOPS, age)… |
-| [`references/agent-skills.md`](references/agent-skills.md) | Linking agent skills, or declaring skills from GitHub or a local directory | Skills Shipped by Tools, Linking Skills (`mise skills sync`, `skills.dirs`), Skill Settings, Declared Skills (`[skills]`, Experimental), `mise skills add`, Following Releases, Patches, Local Skills, Locking (lockfile v6), Upgrading |
+| [`references/agent-skills.md`](references/agent-skills.md) | Linking agent skills, or declaring skills from GitHub, a git repository, or a local directory | Skills Shipped by Tools, Built-in mise Skill, Linking Skills (`mise skills sync`, `skills.dirs`), Skill Settings, Declared Skills (`[skills]`, Experimental), `mise skills add`, Following Releases, Patches, Local Skills, Locking (lockfile v6), Upgrading |
 | [`references/per-tree-identity.md`](references/per-tree-identity.md) | Pinning a different git/gh/npm/Claude Code account per directory tree, sourcing two scripts in one tree, or giving a coding agent's shell the right tools and `[env]` after `cd` | Layout, gh Token Script, Override Trees, Two `_.source` Scripts in One Tree, Git Identity (includeIf), npm and Claude Code Config per Tree, identity Task, Agent Shells (`SessionStart` `hook-env` hook, `--shims`)… |
 | [`references/hooks.md`](references/hooks.md) | Running commands on cd/enter/leave/install/uninstall, or `watch_files` | Hook Types (incl. `preuninstall`/`postuninstall`), Syntax, Watch Files, Hook Environment Variables, Per-Tool postinstall (not a hook) |
 | [`references/daemons.md`](references/daemons.md) | Declaring long-lived services or making tasks depend on them | Declaring Daemons, Tasks That Require Daemons, Groups, Namespaces, and Cross-Project Daemons, Shared Server Providers ([daemon_providers]), Service Presets… |
 | [`references/doctor.md`](references/doctor.md) | Adding project checks for `mise doctor project` | Project Diagnostics ([doctor]) |
 | [`references/wrappers.md`](references/wrappers.md) | Intercepting a command name before it reaches a tool | Command Wrappers ([wrappers]) |
 | [`references/sandboxing.md`](references/sandboxing.md) | Restricting a task's filesystem/network/env/Unix-socket access, or handling untrusted configs and trust | Sandboxing ([settings.sandbox], `--allow-connect-port`), Unix Sockets (deny_unix / allow_unix), Safe Mode (safe / MISE_SAFE=1), Paranoid Mode (paranoid / MISE_PARANOID), Trust (typed commands, symlinks, `--worktrees`) |
-| [`references/bootstrap.md`](references/bootstrap.md) | Provisioning a machine or fleet, macOS preferences and host settings, git config, SSH keys, dotfiles, dotfile groups, dotfiles history | [bootstrap] Configuration, Settings Plugins ([bootstrap.settings], Experimental), Git Config, SSH ([bootstrap.ssh]), Tools for Other Accounts, Repeated Resources ([bootstrap.repeat]), Remote Bootstrap over SSH ([bootstrap.remote]) with Fleet Applies, Pull Mode (mise bootstrap pull), Declarative Dotfiles ([dotfiles]), Dotfile Groups ([dotfile_groups]), Dotfiles History (mise dot / [history]) |
+| [`references/bootstrap.md`](references/bootstrap.md) | Provisioning a machine or fleet, macOS preferences and host settings, git config, SSH keys, dotfiles, dotfile groups, dotfiles history | [bootstrap] Configuration, Settings Plugins ([bootstrap.settings], Experimental), Git Config, Host Settings (hostname, timezone), SSH ([bootstrap.ssh]), Tools for Other Accounts, Repeated Resources ([bootstrap.repeat]), Remote Bootstrap over SSH ([bootstrap.remote]) with Fleet Applies, Pull Mode (mise bootstrap pull), Declarative Dotfiles ([dotfiles]), Dotfile Groups ([dotfile_groups]), Dotfiles History (mise dot / [history]) |
 | [`references/oci.md`](references/oci.md) | Building or pushing container images with mise tools | OCI Container Images |
 | [`references/settings.md`](references/settings.md) | Config file hierarchy, includes, settings, `min_version`, env vars, CI, editors and `mise lsp`, MCP | File Hierarchy, Remote Config Includes (include), Idiomatic Version Files, Key Settings Reference, Minimum Version… |
-| [`references/deps.md`](references/deps.md) | Project dependency installation with `[deps]` | Dependency Preparation ([deps]) |
+| [`references/deps.md`](references/deps.md) | Project dependency installation with `[deps]`, or upgrading project lockfiles | Dependency Preparation ([deps]), Upgrading Dependencies (`mise deps upgrade`), Custom Upgrade Providers |
 | [`references/monorepo.md`](references/monorepo.md) | Workspace project graph, `--affected`, monorepo task layouts | Workspace Project Graph, Affected Tasks (incl. `affected_ignore`, lockfile attribution, `MISE_AFFECTED*`) |
 | [`references/deprecations.md`](references/deprecations.md) | Checking whether a key, setting, or backend is deprecated or scheduled for removal | Deprecation Calendar |
 
@@ -257,8 +263,22 @@ The full reference lives in `references/`, one file per topic. Before writing or
 - Declare third-party agent skills in `[skills]` (experimental) with `mise skills add <url>` and commit `mise.lock`; use `version` to follow releases and `patches` instead of forking
 - Upload `mise audit --format sarif` to GitHub code scanning, and use `mise audit --monorepo` to check every config root
 
+- Run `mise status` first in an unfamiliar project — it is read-only, offline, and never loads untrusted config
+- Set `MISE_PROMPT=0` where nobody can answer a prompt, and `paranoid = ["config"]` in global config on machines where coding agents can edit a trusted `mise.toml`
+- Use `retry` only for tasks known to be flaky (experimental) and watch for `flaky` in the run report, rather than looping in the script
+- Use `matrix` + `--matrix-json` and `--shard K/N` (experimental) so CI and local runs share one definition
+- Narrow a task's cache key with `enable_tools = [...]` when it calls few of the project's tools
+- Use `^src/**` in `sources` when a monorepo task must rerun on upstream projects' changes
+- Give mirrors and private indexes a login with `[settings.http.credentials."<host>"]` in global config instead of putting credentials in URLs
+- Put cleanup for one tool in its own `postuninstall` option
+
 ### DON'T ❌
 
+- Write `${usage_x}` under `shell = "mise"` — the built-in shell keeps `${…}` literal; use `$usage_x`
+- Run `mise bootstrap packages prune --manager apt|dnf|pacman|aur` without `--dry-run` first — it removes every undeclared package, including ones installed by hand
+- Expect a higher-precedence `aqua.registries = []` or `url_replacements = {}` to clear lower config files' entries — they combine since 2026.12.8
+- Write `"latest"` or a bare version in `[packages]` — use `"*"`, `"==1.3.2"`, or `">=1.2"`; and don't commit its lockfile (`lockfile_version = 7`) before everyone is on mise **2026.12.15+**
+- Rely on Bun's default trusted packages running their scripts under `npm:` tools — since 2026.12.11 list them in `allow_builds`
 - Use shell positional parameters or `"$@"`-style expansion for arguments
 - Use `$args` in PowerShell
 - Use inline template functions `{{arg()}}`/`{{option()}}`/`{{flag()}}` in run scripts (deprecated)

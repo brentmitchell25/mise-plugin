@@ -57,4 +57,6 @@ mise doctor project --json
 - Ordinary `mise doctor` no longer reports uninstalled `lazy = true` tools as problems (it marks them `(lazy)`, 2026.10.21) or tools installed with an explicit backend the registry lists for them (2026.10.20).
 - JSON report has `checks` and `errors` arrays; config-loading errors populate top-level `errors` with `checks` empty.
 
+> With the experimental [`verify_installs`](dev-tools.md#verifying-installed-tools-verify_installs-experimental) setting on, plain `mise doctor` compares installed tools with the digests in `mise.lock` and exits 1 when files differ (2026.12.12). It also warns about deprecated registry tools (2026.12.9).
+
 > Plain `mise doctor` gained checks too: it warns when an installed plugin differs from its `[plugins]` URL/ref (2026.9.15) and when a dotfiles-history watcher is stale or outdated (2026.9.18 / 2026.10.0), with recovery advice.

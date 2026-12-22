@@ -71,6 +71,7 @@ port = 5433
 | `ports` | table | A preset's additional named ports (integer, or `{ auto = true, base, stride }` per worktree since 2026.10.24), or a container's extra published ports. |
 | `options` | table | Preset-specific options. |
 | `data_dir` | string | Persistent preset data directory (or the host side of a container's `data_mount`), relative to the declaring project root or absolute. Defaults to mise state storage. |
+| `main_checkout` | bool | **2026.12.8.** In a linked worktree, use the main checkout's daemon. Not with `provider` or `project`. See [Ports and Worktrees](#ports-and-worktrees). |
 | `proxy` | string \| bool | Reverse-proxy hostname label; `false` opts out, `true` uses the daemon's name. Only a daemon with a port is routed. |
 | `proxy_tls` | enum | `terminate` \| `passthrough`. |
 | `proxy_idle_timeout` | duration \| `false` | **2026.9.18** (pitchfork ≥ 2.27.0). Stop a **proxy-started** daemon after this long without traffic (`"30m"`, `"1h"`). Explicit starts (`mise daemons start`, shell hook, `boot_start`) and their deps are exempt; dependencies without their own value inherit the requester's; `false` (or `"0"`) exempts even from a global default (`PITCHFORK_PROXY_IDLE_TIMEOUT`). Open connections count as activity; direct-port traffic does not. |
@@ -93,6 +94,7 @@ run = "npm test"
 
 Use a string for one, a list for several, or `true` for every daemon in the task's project configuration. Already-running daemons are reused. This replaces prerequisite tasks that launch background processes and poll for readiness.
 
+- A task with `daemons` and no `run` just starts them: `[tasks."db:start"]` with `daemons = ["postgres"]` (`mise tasks validate` accepts it since 2026.12.10).
 - Startup is part of **dependency handling**: `--skip-deps` and `task.skip_depends` skip it.
 - `--dry-run` validates names and the experimental setting, and reports what would start without starting anything.
 - **Safe mode blocks task daemon startup.**
@@ -154,7 +156,7 @@ The referenced checkout must already be **trusted** — `mise run` and `mise dae
 [daemon_providers.local-postgres]
 preset = "postgres"        # required: postgres | cockroachdb | nats  (no redis / spicedb)
 version = "18"             # required
-port = "auto"              # the default; also ports, options, data_dir, tool
+port = "auto"              # the default: the preset's port plus a per-provider offset; also ports, options, data_dir, tool
 ready_timeout = "15m"      # 2026.12.4: default 5 min, then the server is stopped and start fails
 ```
 
@@ -275,6 +277,20 @@ port = { auto = true, base = 3000 }            # base is REQUIRED for custom dae
 There are **511 worktree offsets**. With defaults, PostgreSQL uses 5433–5943 in linked worktrees and Redis 6380–6890. A preset's named ports move with its primary port; a named port you set to an **integer** is used exactly as written, while `ports.<name> = { auto = true, base = 27000 }` allocates per worktree (2026.10.24; `base` defaults to that port's preset default, and the slot follows the primary port when it is auto). All configured ports must be free — **mise never searches for a free port** — and two daemons in one project cannot share a port (reported at config load, including auto named ports and container ports; collisions across worktrees or projects aren't checked, so keep bases at least 512 apart). Resolved ports are saved in the project's generated `state.json` and reused; changing `base`/`stride` re-resolves, so restart the daemon.
 
 Custom daemons with a port export `<NAME>_PORT` (uppercased, punctuation → underscores): `[daemons.api]` → `API_PORT`, `[daemons.web-ui]` → `WEB_UI_PORT`. Names that would collide (`web-ui` vs `web_ui`, or any two non-preset daemons that would export the same `*_PORT`, such as `api` with `ports.http` and a daemon named `api-http`) or start with a digit get no variable and a warning — the daemon still runs, and pitchfork still injects `$PORT`. Independent clones and non-Git projects keep the base port; worktrees of a bare repo all get offsets.
+
+**Share one daemon across worktrees (`main_checkout = true`, 2026.12.8):** linked worktrees use the main checkout's daemon — one process, port, and data directory, with the same exported `PGPORT`/`DATABASE_URL`/`<NAME>_URL`. Other daemons stay per worktree.
+
+```toml
+[daemons.postgres]
+preset = "postgres"
+version = "18"
+port = "auto"
+main_checkout = true
+```
+
+- `start`/`stop`/`restart`/`logs` act on the shared daemon, so stopping it affects every worktree.
+- The main checkout's declaration is the one that runs; it must declare the same name and be trusted. A bare-repo worktree warns and runs its own.
+- Data isn't separated per checkout — use [shared providers](#shared-server-providers-daemon_providers) for that.
 
 **Named ports on custom daemons (2026.11.6)** — a `run`/`task` daemon (e.g. a Docker Compose stack) can declare several ports; an allocated one needs its own `base`:
 

@@ -162,7 +162,7 @@ depends = [{ task = "./...:groups:tests:*", optional = true }]
 
 ### Affected Tasks
 
-`mise run --affected <task>` selects only the projects owning changed paths (the **deepest** owning project root), then adds all reverse dependents. A changed file outside every project, or matching `task_config.global_inputs`, selects the whole workspace — with these narrowings (2026.12.1):
+`mise run --affected <task>` selects only the projects owning changed paths (the **deepest** owning project root), then adds all reverse dependents. Since **2026.12.8** a matching task in any project is also selected when a task it reaches through `depends` is affected, or when a changed Git file matches its `sources` (e.g. `../api/openapi.json`), without a project edge. A changed file outside every project, or matching `task_config.global_inputs`, selects the whole workspace — with these narrowings (2026.12.1):
 
 - **Root workspace manifests** (when no project is rooted at the monorepo root): `Cargo.toml` selects only Cargo projects, `pyproject.toml` only uv projects, `go.work`/`go.work.sum` only Go, `package.json`/`pnpm-workspace.yaml`/`aube-workspace.yaml` only Node (reason `workspace manifest`). A root manifest that matches `global_inputs` still selects everything.
 - **Included config:** a changed file that project configs `include` selects only those projects (and projects nested below the including config); a file included from a config outside every project (e.g. the root `mise.toml`) still selects all (reason `included config`).

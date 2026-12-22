@@ -23,7 +23,8 @@
 | `mise <task>` | Shorthand (discouraged in scripts — future mise versions may add conflicting commands) |
 | `mise run` (no args) | Runs the `default` task; with no `default`, opens the interactive task selector (TTY only) |
 | `mise run --multi` | **2026.11.6.** Task picker as a **checklist**: Space checks, `/` filters, Enter runs the checked tasks as if joined with `:::`. Add `--all` to list every monorepo project's tasks. Needs a TTY; can't combine with a task name, `--affected`, or `--tag` |
-| `mise run --global` / `--no-global` | **2026.11.13.** Open the picker with **only** global tasks (global config, `~/.config/mise/tasks`) or **without** them — even when a `default` task exists. Combine with `--all` or `--multi` |
+| `mise run -g/--global` / `--no-global` | **2026.11.13.** Without a task name, open the picker with **only** global tasks (global config, `~/.config/mise/tasks`) or **without** them — even when a `default` task exists; combine with `--all` or `--multi`. With a name before which the flag stands (2026.12.8), run the global or the project task of that name when both define it. `-g` since 2026.12.14 |
+| `mise tasks plan <task> [args] [-J]` | **2026.12.8, experimental.** Print every task call a `mise run` would make — rendered args, env, dir, matched `sources`, `outputs`, and dependency edges — without running tasks or installing tools. What it can't resolve is listed under `unresolved`, so check that it is empty. It doesn't check freshness |
 | `mise tasks` / `mise tasks ls` / `mise tasks list` | List all tasks (`-J/--json`, `-x/--extended`, `--no-header`); `list` alias since 2026.10.18. `mise tasks run` still works but is hidden from help (2026.10.5) |
 | `mise tasks --hidden` | Include hidden tasks |
 | `mise tasks ls --tag <TAG>` | Only tasks with any of the given tags (repeatable; 2026.11.2) |
@@ -39,7 +40,7 @@
 | `mise tasks deps --dot` | DOT format for Graphviz |
 | `mise tasks graph [--explain] [--json]` | Inspect the workspace project graph (Cargo/uv/Go/Gradle/Node) — **not experimental since 2026.10.6**; needs `monorepo_root = true` |
 | `mise tasks info <task> [-J]` | Show task details (JSON output includes `config_sources`, plus `history` — `null` for a task that never ran — since 2026.11.7, and `cache`, `lock`, `skip_if` since 2026.11.9; `mise tasks ls --json` carries the same fields) |
-| `mise tasks add <name> -- <cmd>` | Create task via CLI: `-a/--alias`, `-d/--depends`, `--depends-post`, `-w/--wait-for`, `-D/--dir`, `-f/--file` (file task), `-H/--hide`, `-q/--quiet`, `--silent`, `-r/--raw`, `-s/--sources`, `--outputs`, `--description`, `--run-windows` (ignored with `--file`), `--shell`; since **2026.10.25** also `--env-var KEY=VALUE` and `--tools TOOL@VER` (repeatable; no version ⇒ `latest`), `--usage <SPEC>` (with `--file`, written as one `#USAGE` line per spec line), `--confirm <MSG>`, `-F/--force`, `-n/--dry-run`, `-J/--json`, and target flags `-e/--env <ENV>` (`--env local` → `mise.local.toml`; `-e ci` writes `mise.ci.toml`, loaded only with `MISE_ENV=ci`), `-g/--global`, `-p/--path` (`--file` can't combine with them). Args after `--` are shell-quoted into one `run` string, so pass the command as separate words — `-- 'echo hi'` is stored as the single quoted word `'echo hi'` and fails with `command not found`. Re-adding an identical task is a no-op; replacing a **different** task without `--force` is deprecated (warns from 2027.5.0, refused from 2028.5.0). Trusts the written file's config root (not in safe mode) |
+| `mise tasks add <name> -- <cmd>` | Create task via CLI: `-a/--alias`, `-d/--depends`, `--depends-post`, `-w/--wait-for`, `-D/--dir`, `-f/--file` (file task), `-H/--hide`, `-q/--quiet`, `--silent`, `-r/--raw`, `-s/--sources`, `--outputs`, `--description`, `--run-windows` (ignored with `--file`), `--shell`; since **2026.10.25** also `--env-var KEY=VALUE` and `--tools TOOL@VER` (repeatable; no version ⇒ `latest`), `--packages PACKAGE@VERSION` (2026.12.15, experimental), `--usage <SPEC>` (with `--file`, written as one `#USAGE` line per spec line), `--confirm <MSG>`, `-F/--force`, `-n/--dry-run`, `-J/--json`, and target flags `-e/--env <ENV>` (`--env local` → `mise.local.toml`; `-e ci` writes `mise.ci.toml`, loaded only with `MISE_ENV=ci`), `-g/--global`, `-p/--path` (`--file` can't combine with them). Args after `--` are shell-quoted into one `run` string, so pass the command as separate words — `-- 'echo hi'` is stored as the single quoted word `'echo hi'` and fails with `command not found`. Re-adding an identical task is a no-op; replacing a **different** task without `--force` is deprecated (warns from 2027.5.0, refused from 2028.5.0). Trusts only the file it writes, not the whole project (2026.12.9) |
 | `mise tasks set <task> [flags] [-- <cmd>]` | **2026.10.25.** Change only the given fields of a TOML task, keeping the rest of the file (comments too). Takes the `tasks add` field flags; list flags (`--depends`, `--sources`, …) replace the whole list; `--env-var`/`--tools` add or replace single entries; `-u/--unset <FIELD>` (repeatable) removes a field; a command after `--` replaces `run`. Without `-e`/`-g`/`-p` it edits the one loaded file that defines the task and fails when several do. File tasks are refused (use `mise tasks edit`). `-n/--dry-run`, `-J/--json` |
 | `mise tasks rm <task>…` / `mise tasks remove` | **2026.10.25.** Remove a TOML task's table or delete a file task's script. Asks first — pass `--yes` without a terminal (a piped `y` isn't accepted). Same `-e`/`-g`/`-p`, `-n`, `-J` flags (`--json` prints an array). Refuses tasks from `task_config.includes` files or package.json; dependents are left as is (`mise tasks validate` reports them). A task named `set`, `rm`, or `remove` is now reachable only through `mise run <name>` |
 | `mise tasks edit <task> [-p]` | Edit/create task in `$EDITOR` (respects configured `includes`; `-p` prints the path) |
@@ -64,7 +65,12 @@
 | `--silent` | `-S` | Hide all output except errors |
 | `--continue-on-error` | `-c` | Continue running tasks even if one fails |
 | `--cd <DIR>` | `-C` | Change working directory before execution |
-| `--shell SHELL` | `-s` | Shell spec for TOML tasks |
+| `--shell SHELL` | `-s` | Shell spec for TOML tasks; `mise` = [built-in shell](task-configuration.md#built-in-shell-shell--mise) |
+| `--retry <N>` | — | **2026.12.9, experimental.** Override every task's [`retry`](task-configuration.md#retries-retry); `0` disables retries |
+| `--matrix <TOOL=V,…>` / `--matrix-json` | — | **2026.12.9, experimental.** [Matrix runs](scaling-tasks.md#matrix-runs) |
+| `--shard <K/N>` | — | **2026.12.10, experimental.** [Sharding](scaling-tasks.md#sharding---shard) |
+| `--on <HOST>` | — | **2026.12.10, experimental.** [Remote execution](scaling-tasks.md#remote-execution---on) over SSH |
+| `--flake[=FLAKE]` / `--no-flake` | — | **2026.12.15, experimental.** Layer a [Nix flake](nix.md#flake-shells-in-exec-run-env) dev shell over the task env |
 | `--tool TOOL@VERSION` | `-t` | Additional tools beyond mise.toml |
 | `--no-timings` | — | Hide per-task elapsed time; overrides `MISE_TASK_TIMINGS=1` (`--timings` still works but is hidden from help) |
 | `--timeout DURATION` | — | Task timeout (e.g., `30s`, `5m`) |
@@ -125,6 +131,8 @@
 
 Set via `--output`, `task.output`, `MISE_TASK_OUTPUT`, or the per-task `output` field. Style is **orthogonal** to verbosity — `MISE_TASK_OUTPUT=prefix --quiet` keeps prefixes while silencing mise's own messages.
 
+> The default style is chosen once per run, from the named tasks and their dependencies. Tasks started by `run` steps (`{ task }`, `{ tasks }`, `{ parallel }`) don't count, so `run = [{ tasks = ["lint", "test"] }]` prints unlabelled, mixed lines. Use `--output prefix`, `task.output`, or `output = "prefix"` on the child tasks.
+
 ### Select Tasks by Tag
 
 Tag tasks with the [`tags`](task-configuration.md#metadata) field (2026.11.2), then select by tag instead of by name:
@@ -161,7 +169,7 @@ mise run --tag lint '//...:**'      # monorepo
 | `version` | `1` (new fields may appear without a bump) |
 | `status` | `passed` \| `failed` \| `cancelled` \| `timed_out` |
 | `started_at`, `ended_at`, `duration_ms` | Run timing |
-| `tasks[]` | Every scheduled task (deps included) in start order, then never-started ones: `name`, `args` (redacted, URL credentials stripped), `status` (`passed` \| `failed` \| `cancelled` \| `skipped` \| `cached` \| `not_run`), `exit_code` (int or null), `duration_ms`, `started_at`, `ended_at` (null for `not_run`) |
+| `tasks[]` | Every scheduled task (deps included) in start order, then never-started ones: `name`, `args` (redacted, URL credentials stripped), `status` (`passed` \| `flaky` (2026.12.9) \| `failed` \| `cancelled` \| `skipped` \| `cached` \| `not_run`), `exit_code` (int or null), `duration_ms`, `started_at`, `ended_at` (null for `not_run`); since 2026.12.9 also `attempts` and `lock_wait_ms` (included in `duration_ms`) |
 
 `skipped` means outputs were up to date or `skip_if` matched; `cached` means restored from the artifact cache; a parallel sibling stopped by another task's failure is `cancelled`.
 

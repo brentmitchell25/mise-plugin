@@ -91,7 +91,9 @@ It is trusted by path, never a default write target (use `--override` on `use`/`
 mise searches upward from cwd to root (stops at `MISE_CEILING_PATHS`). Merge behavior by section (`https://mise.jdx.dev/configuration.html#merge-behavior-by-section`):
 - **`[tools]`:** per tool — the nearest entry replaces the **whole** entry, including options
 - **`[env]` / `[vars]`:** per variable
-- **`[settings]`:** per setting (an **untrusted** project's `[settings]` is ignored entirely, 2026.10.13)
+- **`[settings]`:** per setting (an **untrusted** project's `[settings]` is ignored entirely, 2026.10.13). Three settings combine across files instead: `minimum_release_age_excludes`, and since **2026.12.8** `aqua.registries` (higher-precedence file searched first) and `url_replacements` (higher file's rules run first and win per key). A higher file can't drop lower entries with `[]`/`{}`; the env var (`MISE_AQUA_REGISTRIES`, `MISE_URL_REPLACEMENTS`) replaces the combined value
+- **`[completions]`** (experimental, 2026.12.9): per command, nearest file wins
+- **Config root:** since 2026.12.9 a config its parent directory doesn't read (`mise-tasks/mise.toml`, `.config/.mise.toml`) uses its own directory as `{{ config_root }}`
 - **`[tasks]`:** per name — a higher-precedence definition **with a command** (`run`/`run_windows`/`file`) replaces the task; a **metadata-only** block overlays it (see [Configuring File Tasks from TOML](task-definition.md#configuring-file-tasks-from-toml))
 - **`[tool_config]`:** config-root-scoped, not merged invocation-wide
 - **`[secrets.*]`:** per field, project config only
@@ -177,7 +179,7 @@ Supported files include `.nvmrc`, `.node-version`, `package.json`, `.python-vers
 
 ### Key Settings Reference
 
-mise ships **377 settings** (leaf count from `https://mise.jdx.dev/schema/mise.json` on 2026.12.6: 183 top-level keys, 40 of which are nested namespaces — note `mise settings --all` prints only the ones that resolve to a value, omitting unset optional ones). **Changed defaults/types:** `color_theme` `default` → **`base16`** (2026.11.6; `default` now means the same as `base16` — set `"charm"` or `"auto"` for the old look); `npm.provenance` new and **on** (2026.11.1, see [NPM Backend](dev-tools.md#npm-backend)); `skills.dir` `.claude/skills` → **unset** (2026.11.0, see [Agent Skills](agent-skills.md#skill-settings)); `lockfile_mode` `merge` → **`generate`** (2026.10.19); `java.shorthand_vendor` `openjdk` → **`temurin`** (2026.10.5); `paranoid` bool → **bool or list** (2026.10.14); `env_file` path → **list** (2026.10.14); `fetch_remote_versions_cache` `"1h"` → **unset** (2026.10.11, see below). This is a representative subset — run `mise settings --all` (or `mise settings ls`) for the live list, and `mise settings set <key> <value>` / `mise settings get <key>` to manage them.
+mise ships **387 settings** (leaf count from `https://mise.jdx.dev/schema/mise.json` on 2026.12.15: 188 top-level keys, 42 of which are nested namespaces — note `mise settings --all` prints only the ones that resolve to a value, omitting unset optional ones). **Changed defaults/types:** `color_theme` `default` → **`base16`** (2026.11.6; `default` now means the same as `base16` — set `"charm"` or `"auto"` for the old look); `npm.provenance` new and **on** (2026.11.1, see [NPM Backend](dev-tools.md#npm-backend)); `skills.dir` `.claude/skills` → **unset** (2026.11.0, see [Agent Skills](agent-skills.md#skill-settings)); `lockfile_mode` `merge` → **`generate`** (2026.10.19); `java.shorthand_vendor` `openjdk` → **`temurin`** (2026.10.5); `paranoid` bool → **bool or list** (2026.10.14); `env_file` path → **list** (2026.10.14); `fetch_remote_versions_cache` `"1h"` → **unset** (2026.10.11, see below). This is a representative subset — run `mise settings --all` (or `mise settings ls`) for the live list, and `mise settings set <key> <value>` / `mise settings get <key>` to manage them.
 
 ```toml
 [settings]
@@ -185,6 +187,7 @@ mise ships **377 settings** (leaf count from `https://mise.jdx.dev/schema/mise.j
 jobs = 8                    # Concurrent jobs (MISE_JOBS)
 experimental = false        # Enable experimental features
 yes = false                 # Auto-answer prompts (MISE_YES) — global only
+prompt = true               # 2026.12.13, global only: false = never wait for an answer (MISE_PROMPT=0)
 safe = false                # Inert config-reader mode — global only
 
 # Task defaults (example values — task.output/timeout/timings are UNSET by default)
@@ -221,14 +224,14 @@ exec_auto_install = true    # Auto-install on mise x/run
 not_found_auto_install = true
 not_found_auto_install_registry = false  # 2026.9.17: install UNCONFIGURED tools into global config
 auto_install_disable_tools = []
-disable_backends = ["asdf"] # Disable backends (new installs only)
+disable_backends = ["asdf"] # Disable backends (new installs only; installed tools keep their shims)
 enable_backends = []        # 2026.11.10: backend allowlist (empty = all) — see Backends Overview
 disable_default_registry = false  # Only affects vfox and asdf shorthands
 enable_tools = []           # Allowlist (unset = all; empty = none)
 disable_tools = []          # both match [tool_alias] names as well as full IDs (2026.11.4)
 pin = false                 # Default --pin for mise use
 lockfile = true             # Create + update lockfiles (unset = update existing ones only)
-lockfile_platforms = []     # Extra platforms to resolve in the lockfile
+lockfile_platforms = []     # Platforms to resolve in the lockfile (project/env list replaces the lockfile's; a global-only list adds, 2026.12.8)
 locked = false              # Fail if no pre-resolved URLs
 prereleases = false         # Allow pre-release versions for fuzzy requests
 registry_floating = false   # Fetch current registry data instead of release-pinned snapshots
@@ -255,7 +258,7 @@ locked_verify_provenance = false   # Re-verify at install (auto-on with paranoid
 not_found_system_fallback = true   # false = shim for a missing tool fails loudly
                                    # instead of falling back to a PATH binary
 all_compile = false         # Never use precompiled binaries for any tool
-url_replacements = {}       # Map of URL patterns → replacements for all requests
+url_replacements = {}       # Map of URL patterns → replacements for all requests; combines across config files (2026.12.8)
 use_versions_host_track = true     # NO EFFECT since 2026.11.15 (mise no longer reports installs); still accepted
 gix = true                  # Use gix for git operations (false = shell out to git)
 libgit2 = true              # Use libgit2 for git operations
@@ -268,7 +271,7 @@ tool_update.check_duration = "24h"  # interval for per-tool auto_update = true (
 tool_update.self_update_first = false  # 2026.11.11: update mise first (needs self_update.auto) — global only
 download_cache = true               # 2026.10.7: verified download cache ($MISE_CACHE_DIR/downloads-cas)
 download_cache_max_size = "2GiB"    # 0 = unlimited (LRU)
-extract_max_ratio = 100             # 2026.10.19: decompression-bomb guard (0 = off) — global only
+extract_max_ratio = 100             # 2026.10.19: decompression-bomb guard (0 = off) — global only; also vfox, conda, `mise oci` (2026.12.10)
 lockfile_mode = "generate"          # 2026.10.19 default; "merge" (incremental) deprecated 2026.10.24, removed 2027.10.0
 lockfile_auto_prune = true          # 2026.10.4: full `mise lock` drops tools absent from config
 install_layout = "legacy"           # experimental: "identity" (Windows + experimental ⇒ identity)
@@ -427,12 +430,22 @@ shorthand_vendor = "temurin"   # 2026.10.5 default (was openjdk)
 # tools = "{{ config_source | dirname }}/10-tools.toml"
 ```
 
-**Nested namespaces (40):** `age`, `aqua`, `cargo`, `conda`, `dotfiles`, `dotnet`, `erlang`, `forgejo`, `github`, `github_relay`, `gitlab`, `go`, `history`, `hook_env`, `java`, `node`, `npm`, `oci`, `otel`, `packslip`, `pipx`, **`prune`**, `pypi`, `python`, `ruby`, `rust`, `sandbox`, `self_update`, `shims`, `skills`, `sops`, `spm`, `status`, `swift`, `system_packages`, `task`, **`tool_update`**, `upgrade`, **`write_targets`**, `zig`. (`task.cache` and `history.watch` nest one level deeper.) **Bold = new since 2026.10.3.**
+**Nested namespaces (42):** `age`, `aqua`, `cargo`, `conda`, `dotfiles`, `dotnet`, `erlang`, `forgejo`, `github`, `github_relay`, `gitlab`, `go`, `history`, `hook_env`, `http`, `java`, `nix`, `node`, `npm`, `oci`, `otel`, `packslip`, `pipx`, **`prune`**, `pypi`, `python`, `ruby`, `rust`, `sandbox`, `self_update`, `shims`, `skills`, `sops`, `spm`, `status`, `swift`, `system_packages`, `task`, **`tool_update`**, `upgrade`, **`write_targets`**, `zig`. (`task.cache` and `history.watch` nest one level deeper.) **Bold = new since 2026.10.3.**
 
 **Notable new top-level settings:**
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
+| `prompt` | bool | `true` | **2026.12.13, global-only** (`MISE_PROMPT`). `false`: mise never waits for an answer, even on a TTY — a question counts as declined (confirmations fail and name `--yes`). It approves nothing, and does **not** disable [typed-command trust](sandboxing.md#trust) |
+| `http.credentials` | table keyed by `host` or `host:port` | unset | **2026.12.14, global-only**, no env var. Per-host login fetched at request time: `command` (prints the secret) or `git_credentials = true`; `scheme` = `"bearer"` (default for `command`) or `"basic"` (default for Git); `username` with basic + `command`. Applied after `url_replacements` and before netrc (`netrc = false` doesn't disable it); a login in the URL wins. Basic logins also reach uv for `pypi:` indexes |
+| `verify_installs` | bool | `false` | **2026.12.11, experimental** (`MISE_VERIFY_INSTALLS`). Records a `tree` digest in `mise.lock` and reinstalls tools whose files differ — see [Lockfiles](dev-tools.md#lockfiles-miselock) |
+| `lockfile_idiomatic_version_files` | bool | `true` | **2026.12.8.** `false`: tools versioned by idiomatic files (`.nvmrc`, …) are neither written to nor read from `mise.lock`, and `locked` doesn't require them |
+| `skills.builtin` | bool | `true` | **2026.12.10.** Offer mise's own bundled `mise` skill ([Agent Skills](agent-skills.md)) |
+| `status.deps_stale_reminder` | duration | `"0s"` | **2026.12.8.** Repeat the stale `[deps]` warning at a prompt after this long; `0s` = never repeat |
+| `system_packages.pacman_keep_files` | path[] | `[]` | **2026.12.8, global-only.** Package lists that `bootstrap packages prune` keeps for `pacman`/`aur` |
+| `nix.prefer` | bool | `false` | **2026.12.15, experimental** (`MISE_NIX_PREFER`). Prefer the `nix:` backend for registry tools that offer it |
+| `nix.local_builds` | bool | `true` | **2026.12.15, experimental** (`MISE_NIX_LOCAL_BUILDS`). Build flake outputs the signed cache lacks; `false` = substitute only |
+| `nix.system_store` | bool | `false` | **2026.12.15, experimental, global-only** (`MISE_NIX_SYSTEM_STORE`). Use a `/nix/store` set up by `mise nix store setup` |
 | `activate_shims` | bool | `true` | `false` keeps tool shim dirs off PATH during activation and hooks (2026.9.2+), so external [command wrappers](wrappers.md#command-wrappers-wrappers) keep working |
 | `shims_dir` / `system_shims_dir` / `system_installs_dir` | path | — | Shim/install locations for system-scoped and collocated layouts (2026.9.0+) |
 | `shims.exclude` | string[] | `[]` | Command names mise should **never** create shims for, leaving them to the system (2026.9.10+) |
@@ -468,11 +481,11 @@ shorthand_vendor = "temurin"   # 2026.10.5 default (was openjdk)
 | `skills.*` | — | — | See [Agent Skills](agent-skills.md#skill-settings) |
 | `history.*` | — | — | Incl. `history.lock_wait` (`"30s"`, 2026.11.6) and global-only `history.allow_secret_values` (2026.11.11) — see [Dotfiles History](bootstrap.md#dotfiles-history-mise-dot--history) |
 
-**Global-config-only settings (52 in `settings.toml`, 47 excluding deprecated aliases)** — ignored with a warning when set from project config: **`shims.untrusted_config`** (2026.12.2), `history.allow_secret_values`, `prune.forget_unused_after`, and `tool_update.self_update_first` (2026.11.11–11.13), `auto_update`/`auto_update_check_duration` (deprecated → `self_update.auto`/`self_update.check_duration`), `ci`, `extra_ca_certs`, `extract_max_ratio`, `forgejo.credential_command`, `github.credential_command`, `gitlab.credential_command`, `github.enterprise_hosts`, `github.oauth_cache_get`, `github.oauth_cache_set`, `github.oauth_cache_secure_enclave`, `github_relay.{concurrency,log_format,log_requests,max_duration,request_timeout}`, `history.allow_plaintext_history`, **`history.describe_command`** (global-only since 2026.9.7, a security fix), `locked_scopes`, `paranoid`, `safe`, `self_update.api_url`, `self_update.auto`, `self_update.check_duration`, `self_update.repository`, `shims_dir`, `system_installs_dir`, `system_packages.elevate_with` (2026.10.20), `system_shims_dir`, `task.cache.remote_oidc_audience`, `task.cache.remote_token`, `task.cache.remote_token_file` (plus their deprecated flat `task.cache_remote_*` aliases), **`tool_request_limit`** (2026.11.15), `tool_update.global_auto`, `tool_update.check_duration`, `trusted_config_paths`, `unix_default_file_shell_args`, `unix_default_inline_shell_args`, `windows_default_file_shell_args`, `windows_default_inline_shell_args`, `write_targets.{tools,packages,dotfiles}` (a project value warns only when a global write would have used it, 2026.10.20), `yes`. `ruby.apply_patches` was global-only from 2026.10.20 until **2026.11.15**, when trusted project config could set it again. Relative `trusted_config_paths` entries are ignored with a warning (2026.11.15) — use absolute or `~/` paths; `mise settings add trusted_config_paths .` stores the absolute cwd. Beyond this list, an **untrusted** project's entire `[settings]` table is ignored (2026.10.13). `[daemons_settings]` is the inverse — **ignored from global/system config** — and `[daemon_providers]` is allowed **only** in global config.
+**Global-config-only settings (56 in `settings.toml`, 51 excluding deprecated aliases)** — ignored with a warning when set from project config: `prompt`, `http.credentials`, `nix.system_store`, `system_packages.pacman_keep_files` (2026.12.8–12.15), **`shims.untrusted_config`** (2026.12.2), `history.allow_secret_values`, `prune.forget_unused_after`, and `tool_update.self_update_first` (2026.11.11–11.13), `auto_update`/`auto_update_check_duration` (deprecated → `self_update.auto`/`self_update.check_duration`), `ci`, `extra_ca_certs`, `extract_max_ratio`, `forgejo.credential_command`, `github.credential_command`, `gitlab.credential_command`, `github.enterprise_hosts`, `github.oauth_cache_get`, `github.oauth_cache_set`, `github.oauth_cache_secure_enclave`, `github_relay.{concurrency,log_format,log_requests,max_duration,request_timeout}`, `history.allow_plaintext_history`, **`history.describe_command`** (global-only since 2026.9.7, a security fix), `locked_scopes`, `paranoid`, `safe`, `self_update.api_url`, `self_update.auto`, `self_update.check_duration`, `self_update.repository`, `shims_dir`, `system_installs_dir`, `system_packages.elevate_with` (2026.10.20), `system_shims_dir`, `task.cache.remote_oidc_audience`, `task.cache.remote_token`, `task.cache.remote_token_file` (plus their deprecated flat `task.cache_remote_*` aliases), **`tool_request_limit`** (2026.11.15), `tool_update.global_auto`, `tool_update.check_duration`, `trusted_config_paths`, `unix_default_file_shell_args`, `unix_default_inline_shell_args`, `windows_default_file_shell_args`, `windows_default_inline_shell_args`, `write_targets.{tools,packages,dotfiles}` (a project value warns only when a global write would have used it, 2026.10.20), `yes`. `ruby.apply_patches` was global-only from 2026.10.20 until **2026.11.15**, when trusted project config could set it again. Relative `trusted_config_paths` entries are ignored with a warning (2026.11.15) — use absolute or `~/` paths; `mise settings add trusted_config_paths .` stores the absolute cwd. Beyond this list, an **untrusted** project's entire `[settings]` table is ignored (2026.10.13). `[daemons_settings]` is the inverse — **ignored from global/system config** — and `[daemon_providers]` is allowed **only** in global config.
 
 > **`gpg_verify` behavior (2026.7.12+):** GPG verification **always runs** when enabled, with Node/Swift signatures verified in-process via rPGP (no external `gpg` binary). Previously a missing `gpg` silently skipped verification — you must now set `gpg_verify = false` explicitly to opt out.
 
-**Settings** generally map to `MISE_` + the upper-snake path (`MISE_JOBS=4`, `MISE_TASK_OUTPUT=interleave`), but ~20 don't follow the rule: `status.*` → `MISE_STATUS_MESSAGE_*`; `python.venv_stdlib` → `MISE_VENV_STDLIB`; `python.pyenv_repo` → `MISE_PYENV_REPO`; `ruby.ruby_build_*`/`ruby.ruby_install*` → `MISE_RUBY_BUILD_*`/`MISE_RUBY_INSTALL*`; `rust.cargo_home` → `MISE_CARGO_HOME`; `rust.rustup_home` → `MISE_RUSTUP_HOME`; `dotnet.dotnet_root` → `MISE_DOTNET_ROOT`; `node.nvm_dir` → `NVM_DIR`; `node.nodenv_root` → `NODENV_ROOT`; `ci` → `CI`. About 25 have no env var (legacy/deprecated settings plus `write_targets.*`). Five settings are **env-only** (must be env vars): `default_config_filename`, `default_tool_versions_filename`, `global_config_file`, `global_config_root`, `system_config_file`.
+**Settings** generally map to `MISE_` + the upper-snake path (`MISE_JOBS=4`, `MISE_TASK_OUTPUT=interleave`), but ~20 don't follow the rule: `status.*` → `MISE_STATUS_MESSAGE_*` (except `MISE_STATUS_SHOW_DEPS_STALE` and `MISE_STATUS_DEPS_STALE_REMINDER`); `python.venv_stdlib` → `MISE_VENV_STDLIB`; `python.pyenv_repo` → `MISE_PYENV_REPO`; `ruby.ruby_build_*`/`ruby.ruby_install*` → `MISE_RUBY_BUILD_*`/`MISE_RUBY_INSTALL*`; `rust.cargo_home` → `MISE_CARGO_HOME`; `rust.rustup_home` → `MISE_RUSTUP_HOME`; `dotnet.dotnet_root` → `MISE_DOTNET_ROOT`; `node.nvm_dir` → `NVM_DIR`; `node.nodenv_root` → `NODENV_ROOT`; `ci` → `CI`. About 25 have no env var (legacy/deprecated settings plus `write_targets.*`). Five settings are **env-only** (must be env vars): `default_config_filename`, `default_tool_versions_filename`, `global_config_file`, `global_config_root`, `system_config_file`.
 
 ### Minimum Version
 
@@ -509,7 +522,7 @@ Tasks automatically receive:
 ```yaml
 - uses: actions/checkout@v7
 - id: mise
-  uses: jdx/mise-action@v5      # latest v5.6.0 (2026-12-07); v5 is the current major
+  uses: jdx/mise-action@v5      # latest v5.6.2 (2026-12-16); v5 is the current major
   with:
     version: 2026.11.5    # pin mise (default: newest release ≥ minimum_release_age old)
     minimum_release_age: 24h   # v5 DEFAULT; "0s" restores v4's "newest release" behavior
@@ -546,6 +559,7 @@ Tasks automatically receive:
                           # D:\mise (v5.4.0 — one cache miss; update hardcoded %LOCALAPPDATA%\mise paths)
     github_token: ${{ secrets.GITHUB_TOKEN }}
     persist_github_token: false   # v5.1.1: token is NO LONGER exported to later steps by default
+    # github_server_token: ${{ secrets.GHES_TOKEN }}   # v5.6.1, GitHub Enterprise Server only
     # cache_tasks: true   # v5.6.0, experimental: restore/save the task artifact cache (needs cache: true;
                           # reads MISE_TASK_CACHE_DIR or `mise cache path`/task-artifacts — a config-only
                           # task.cache_dir isn't detected). Also cache_tasks_key (extra key prefix) and
@@ -560,12 +574,14 @@ Tasks automatically receive:
 > - **v5.0.0:** `minimum_release_age` defaults to **`24h`** — an unpinned run installs the newest stable mise **at least a day old** (release list from a CDN index, no API quota). Set `minimum_release_age: 0s` for v4 behavior.
 > - **v5.0.1:** a cached/existing mise binary is integrity-verified (signed checksums or the `sha256` input) before running; version switches do a full install.
 > - **v5.1.1:** the GitHub token is **no longer exported** as `MISE_GITHUB_TOKEN` to later steps. `persist_github_token: true` restores it, or pass a different (e.g. read-only) token value.
+> - **v5.6.1:** `github_token` defaults to `${{ github.token }}` only on github.com. On GitHub Enterprise Server it is empty, and the server's token goes in `github_server_token`.
+> - **v5.6.2:** unpinned runs need mise 2025.11.11+; a failing `mise env` fails the step; the env export runs without the action's token unless `persist_github_token: true`; restored caches are verified.
 > - New outputs: `cache-hit`, `versions` (JSON of `{version, requested_version, install_path, source}` per tool), and one output per tool (`steps.mise.outputs.node`).
 > - **v5.2.x (2026-10):** a mise restored from cache is re-verified against cached signed checksums (v5.2.4), so a network failure at that step no longer fails the job; the binary is verified against the release's signed `packslip.sigstore.json` — for mise ≥ 2026.9.3 a **missing packslip is a hard error** (v5.2.1); PATH entries come from `mise env --paths`; the cache key also hashes `conf.d/*.toml` (v5.2.2) and searches only the working directory and its parents (v5.2.3) — each key change causes one cache miss.
 
 Behavior worth knowing: PATH entries are added individually via `GITHUB_PATH` from `mise env --paths` (the runner's complete PATH is not copied into `GITHUB_ENV`). When a `mise.lock` exists in the working directory or a parent, the action **automatically appends `--locked`** — unless you supply `mise_toml`/`tool_versions` inputs. `install_args` cannot be combined with `bootstrap: true`. Values flagged `redact = true` or matching `redactions` are masked automatically. Cache-key templating supports `{{version}}`, `{{cache_key_prefix}}` (default `mise-v1`), `{{platform}}`, `{{file_hash}}`, `{{mise_env}}`, `{{install_args_hash}}`, `{{bootstrap_hash}}`, `{{plugins_hash}}`, `{{env.VAR_NAME}}`, `{{default}}`, and `{{#if …}}…{{/if}}` conditionals. `wings_enabled` (experimental mise-wings asset cache via OIDC; needs `permissions: id-token: write`).
 
-**Cache downloads, not installs (2026.10.7+).** The verified download cache is trusted with `--locked`, so caching `downloads-cas` is safer than caching installed tools (a restored *tool* cache is trusted as-is and not re-checked against `mise.lock`):
+**Cache downloads, not installs (2026.10.7+).** The verified download cache is trusted with `--locked`, so caching `downloads-cas` is safer than caching installed tools (a restored *tool* cache is not re-checked against `mise.lock` unless the experimental [`verify_installs`](dev-tools.md#verifying-installed-tools-verify_installs-experimental) setting is on, 2026.12.11):
 
 ```yaml
 - uses: actions/cache@v6
@@ -576,7 +592,7 @@ Behavior worth knowing: PATH entries are added individually via `GITHUB_PATH` fr
   with: { cache: false }
 ```
 
-Lock every CI platform first (`mise lock --platform linux-x64,linux-arm64,macos-arm64`), then `mise install --locked`. `mise generate github-action --write --task=ci` scaffolds a workflow (`-t/--task`, `--name`; uses `actions/checkout@v7` + `jdx/mise-action@v5`).
+Lock every CI platform first (`mise lock --platform linux-x64,linux-arm64,macos-arm64`), then `mise install --locked`. `mise generate github-action --write --task=ci` scaffolds a workflow (`-t/--task`, `--name`; uses `actions/checkout@v7` + `jdx/mise-action@v5`). `--upgrade-pr` (2026.12.9, experimental) writes a weekly [upgrade-PR workflow](upgrade-prs.md#the-workflow) instead.
 
 **GitLab CI** — either commit a wrapper (`mise generate install-script -l -w ./bin/mise`) or use the official image (GitLab accepts at most **two** paths in `cache:key:files` by default):
 
@@ -664,6 +680,7 @@ Recommended whenever a job resolves tool versions from configuration it doesn't 
 
 **Useful CI env vars:**
 - `MISE_YES=1` — auto-answer prompts
+- `MISE_PROMPT=0` — fail instead of waiting for an answer, even on a TTY (2026.12.13)
 - `MISE_SAFE=1` — inert config reader for untrusted/fork-PR configs
 - `MISE_DATA_DIR` — install/cache root
 - `MISE_EXPERIMENTAL=1` — unlock experimental features
@@ -721,7 +738,7 @@ Helix, Emacs, and Zed (through `mise-zed`) use the same `mise lsp` command. An o
 - **PowerShell:** `(&mise activate pwsh) | Out-String | Invoke-Expression` — cd updates only on PowerShell 7+; 5.1 updates at the next prompt (warning hidden with `$env:MISE_PWSH_CHPWD_WARNING=0`).
 - **Nushell:** in `env.nu`: `^mise activate nu | save ($nu.default-config-dir | path join mise.nu) --force`; in `config.nu`: `use ($nu.default-config-dir | path join mise.nu)`. Completions: `mise completion nu --install` (2026.10.20) writes `~/.config/nushell/completions/mise.nu` and prints the `source` line for `config.nu`.
 - **Xonsh:** `execx($(mise activate xonsh))`. **Elvish:** `var mise: = (ns [&])`, `eval (mise activate elvish | slurp) &ns=$mise: &on-end={|ns| set mise: = $ns }`, `mise:activate`.
-- **Windows:** native mise can activate bash/zsh/fish inside Git Bash, MSYS2, and Cygwin; **cmd.exe can't be activated** — put `%LOCALAPPDATA%\mise\shims` on the user `Path`. Shell aliases (`[shell_alias]`) work only in bash, zsh, and fish.
+- **Windows:** native mise can activate bash/zsh/fish inside Git Bash, MSYS2, and Cygwin; **cmd.exe can't be activated** — put the shims directory (`mise doctor --json` → `dirs.shims`) on the user `Path`. Shell aliases (`[shell_alias]`) work only in bash, zsh, and fish.
 
 > For Bash, edit the **first existing** of `~/.bash_profile`, `~/.bash_login`, `~/.profile` — creating a new `~/.bash_profile` can stop `~/.profile` from being read. On Linux the login profile is read at login, so logout/login is required after editing it. For a fixed SDK path an IDE can't re-resolve, point it at `mise which <bin>` / `mise where <tool>`. JetBrains' asdf-compat symlink works only if `~/.asdf` doesn't already exist.
 
@@ -746,7 +763,7 @@ Use an absolute binary path and `--cd` (Claude Code: `claude mcp add mise -- mis
 ### Key Environment Variables
 
 - `MISE_DATA_DIR` (default `~/.local/share/mise`)
-- `MISE_CACHE_DIR` (default `~/.cache/mise`; macOS `~/Library/Caches/mise`; Windows `%TEMP%\mise`)
+- `MISE_CACHE_DIR` (default `~/.cache/mise`; macOS `~/Library/Caches/mise`; Windows `%TEMP%\mise`). `mise lock` downloads to its `lock-provenance` subdirectory (2026.12.11), so don't run `mise cache clear` during an install or lock
 - `MISE_TMP_DIR` (default `$TMPDIR/mise` or `/tmp/mise`; Windows `%TEMP%\mise-tmp`)
 - `MISE_STATE_DIR`, `MISE_INSTALLS_DIR`, `MISE_PLUGINS_DIR`, `MISE_DOWNLOADS_DIR`, `MISE_INSTALL_STORE_DIR` (identity layout), `MISE_SYSTEM_DATA_DIR` (+ `MISE_SYSTEM_INSTALLS_DIR`, `MISE_SYSTEM_SHIMS_DIR`) — full list at `https://mise.jdx.dev/configuration/environment-variables.html`
 - `MISE_SYSTEM_CONFIG_DIR` (default `/etc/mise`)
@@ -778,6 +795,7 @@ Use an absolute binary path and `--cd` (Claude Code: `claude mcp add mise -- mis
 - `MISE_SHIMS_UNTRUSTED_CONFIG`, `MISE_SHIMS_WRAPPER_CACHE`, `MISE_NPM_PROVENANCE_MIRRORS`, `MISE_SKILLS_DIRS`, `MISE_SKILLS_GLOBAL_DIRS` — 2026.12.2 through 2026.12.4
 - `MISE_SYSTEM_PLUGINS_DIRS` (2026.11.8) — replaces the system plugin search list (`/usr/share/mise/plugins`, then `$MISE_SYSTEM_DATA_DIR/plugins`); `mise plugins ls` labels those `(system)`
 - `AI_AGENT` — vendor-neutral coding-agent flag (with `CLAUDECODE`, `CODEX_SANDBOX`); `AI_AGENT=0` turns detection off
+- `CI` — when true, hints are hidden too (2026.12.11; `CI=0` shows them)
 - 🔴 `MISE_USE_TOML=0` — **deprecated (2026.11.13), removed 2027.11.0**; warns once per run when it changes behavior. mise still reads `.tool-versions`: write one with `mise use --path .tool-versions`, and keep `~/.tool-versions` as the global config with `MISE_GLOBAL_CONFIG_FILE=~/.tool-versions`
 - `MISE_SELF_UPDATE_AUTO`, `MISE_TOOL_UPDATE_GLOBAL_AUTO`, `MISE_DOWNLOAD_CACHE`, `MISE_INSTALL_LAYOUT`, `MISE_LOCKFILE_MODE`, `MISE_PYPI_KEYRING_PROVIDER`, `MISE_SYSTEM_PACKAGES_ELEVATE_WITH`, `MISE_GITHUB_ENTERPRISE_HOSTS`, `MISE_AFFECTED_{COMMITTED,UNCOMMITTED,UNTRACKED}` — 2026.10.4 through 2026.10.19
 

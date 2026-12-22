@@ -3,6 +3,8 @@
 **Contents**
 
 - [Dependency Preparation ([deps])](#dependency-preparation-deps)
+- [Upgrading Dependencies (mise deps upgrade)](#upgrading-dependencies-mise-deps-upgrade)
+- [Custom Upgrade Providers](#custom-upgrade-providers)
 
 > The usage-field rule in `SKILL.md` applies to every task example in this file.
 
@@ -32,6 +34,48 @@ run = "npm run codegen"
 
 **Built-in providers:** `npm`, `yarn`, `pnpm`, `bun`, `deno`, `aube`, `go`, `pip`, `poetry`, `uv`, `bundler`, `composer`, `dart`, `flutter`, `git-submodule`.
 
-Built-in providers activate only when **explicitly configured in `mise.toml` AND their lockfile exists** — except `go` (needs `go.mod`), `pip` (`requirements.txt`), `dart`/`flutter` (`pubspec.yaml`), and `git-submodule` (a non-empty `.gitmodules`). Setting `sources`/`outputs` on a provider **replaces** its defaults; each provider also takes a `timeout`. The `status.show_deps_stale` setting surfaces stale deps in the prompt status. Safe mode ignores `[deps]`. `mise deps --list` reports inactive providers with the reason (e.g. `inactive (missing package-lock.json)`) instead of silently omitting them. Providers with `auto = true` run automatically before `mise x` and `mise run`; disable for one invocation with `--no-deps`.
+Built-in providers activate only when **explicitly configured in `mise.toml` AND their lockfile exists** — except `go` (needs `go.mod`), `pip` (`requirements.txt`), `dart`/`flutter` (`pubspec.yaml`), and `git-submodule` (a non-empty `.gitmodules`). Setting `sources`/`outputs` on a provider **replaces** its defaults; each provider also takes a `timeout`. The `status.show_deps_stale` setting surfaces stale deps in the prompt status, and `status.deps_stale_reminder` (duration, default `"0s"` = never, 2026.12.8) repeats that warning. Safe mode ignores `[deps]`. `mise deps --list` reports inactive providers with the reason (e.g. `inactive (missing package-lock.json)`) instead of silently omitting them. Providers with `auto = true` run automatically before `mise x` and `mise run`; disable for one invocation with `--no-deps`.
 
 In monorepos, provider IDs are qualified by config root (`//apps/api:uv`) so repeated provider names don't collide. Deps **task providers** are gated behind `experimental = true` (2026.7.12+).
+
+### Upgrading Dependencies (`mise deps upgrade`)
+
+Added **2026.12.11**, **experimental**. Refreshes project lockfiles within their existing ranges. It needs no `[deps]` entry, looks in the current directory, and installs nothing.
+
+| Provider | Files | Runs |
+|----------|-------|------|
+| `bundler` | `Gemfile`, `Gemfile.lock` | `bundle lock --update` |
+| `cargo` | `Cargo.toml`, `Cargo.lock` | `cargo update` |
+| `npm` | The first of `aube-lock.yaml`, `pnpm-lock.yaml`, `bun.lock`, `yarn.lock`, `npm-shrinkwrap.json`, `package-lock.json` | Embedded aube, scripts off |
+| `uv` | `pyproject.toml`, `uv.lock` | `uv lock --upgrade` |
+| `go` | `go.mod`, `go.sum` | `go get` with `GOWORK=off`; can't enforce a release age |
+| `docker` (only when named) | Dockerfiles, workflow containers | Digest pins (Docker Hub, GHCR) |
+| `github-actions` (only when named) | Workflows, composite actions | SHA pins through `arbitre` (2026.12.12; `mise use arbitre`) |
+
+```bash
+mise deps upgrade --dry-run
+mise deps upgrade cargo --bump --package serde
+mise deps upgrade github-actions --minimum-release-age 7d --pr   # --pr since 2026.12.13
+mise upgrade --deps                                              # tools and lockfiles together
+```
+
+Flags: `--bump` (one provider: cargo, npm, docker, or github-actions), `--package`, `--exclude-package`, `--exclude-path` (docker), `--age-exclude`, `--minimum-release-age <7d|date>` (Cargo needs 1.97+), `-n/--dry-run`, `--json` (with `--dry-run`), `--pr`, `--pr-branch` (default `mise/deps-<provider>`, or `mise/deps`), `--pr-base`, `--pr-title`, `--pr-verify <task>`. For scheduled PRs see [Upgrade Pull Requests](upgrade-prs.md).
+
+### Custom Upgrade Providers
+
+`[deps.<name>.upgrade]` teaches `mise deps upgrade` another package manager. It isn't allowed on the seven built-in upgrade providers above.
+
+```toml
+[deps.hex.upgrade]
+files = ["mix.exs", "mix.lock"]
+run = "mix deps.update --all"
+```
+
+| Key | Type | Notes |
+|-----|------|-------|
+| `files` | string[] | Required. Existing UTF-8 files relative to the root. The command works on temporary copies, and only these are copied back; symlinks are rejected |
+| `run` | string | One command; no `--package`, `--bump`, or release age |
+| `plan` + `apply` | string | Instead of `run`. Each gets a JSON request on stdin (`version`, `provider`, `files`, `bump`, `packages`, `cutoff`, `changes`); `plan` prints `[{path, name, from, to, breaking, published_at}]` |
+| `plugin` | string | An installed vfox plugin with `hooks/deps_upgrade_plan.lua` / `deps_upgrade_apply.lua` |
+
+`$MISE_DEPS_ROOT` is the real project directory.
