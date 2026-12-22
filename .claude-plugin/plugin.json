@@ -1,6 +1,6 @@
 {
   "name": "mise",
-  "version": "2.19.1",
+  "version": "2.19.2",
   "description": "Comprehensive mise skill for Claude Code covering the full mise ecosystem: task definition with usage spec arguments, task skip_if, tags, locks and lock pools, run history, and task-scoped fnox secrets, task output caching, retries, matrix runs, sharding, and remote runs, OpenTelemetry task tracing, dev tool management across 20 backends including packslip, pypi, and nix, automatic tool updates, upgrade pull requests, vulnerability audits, environment configuration with per-machine vars prompts, shared config includes and the global override file, hooks, project daemons with shared server providers, project diagnostics, command wrappers, the mise lsp language server, monorepo workspaces, sandboxing, machine bootstrap with remote SSH provisioning, dotfiles and dotfile groups, dotfiles history, agent skills, and 387 settings.",
   "author": {
     "name": "Brent Mitchell"

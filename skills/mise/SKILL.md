@@ -155,7 +155,7 @@ The full reference lives in `references/`, one file per topic. Before writing or
 
 ## Best Practices
 
-These apply to most requests. Rules for a single topic are in [`references/best-practices.md`](references/best-practices.md) — read its section for the topic you are working on.
+These apply to most requests. **Before you write or review config, a script, or a Dockerfile, also read the matching section of [`references/best-practices.md`](references/best-practices.md)**, even when you already know an answer: many of its rules cover behavior that changed recently or fails silently. Its sections are usage specs; tasks; caching, freshness, and monorepos; tools, backends, and lockfiles; environments and configuration; security and trust; daemons and diagnostics; bootstrap, dotfiles, and Docker/OCI images; agent skills.
 
 ### DO ✅
 
@@ -205,6 +205,7 @@ These apply to most requests. Rules for a single topic are in [`references/best-
 - Use `raw = true` unless interactive input is needed (serializes each of its commands, bypasses redactions and the artifact cache)
 - Set `MISE_ENV` in `mise.toml` (it determines which files to load — use `.miserc.toml`)
 - Use `pkgx:` or `ubi:` tool specs — removed in 2026.9.13 and 2026.11.15 (any command naming a `ubi:` tool errors); move `ubi:` to `github:`/`gitlab:`, giving each binary its own `[tool_alias]`
+- Use `ghcr.io/jdx/mise:latest` as a base image — since 2026.9.12 it is a **scratch** image with no shell; use the `debian` tag or `COPY --from=`
 - Install new `asdf:` or `vfox:` plugins when aqua/github alternatives exist
 - Use `[prepare.*]` — it no longer exists; use `[deps.*]`
 - Assume `minimum_release_age` being "unset" means no delay — a **built-in 24h cutoff** applies on every backend; use `"0s"` to truly disable

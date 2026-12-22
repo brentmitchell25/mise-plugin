@@ -232,7 +232,6 @@
 - Run `mise bootstrap packages prune --manager apt|dnf|pacman|aur` without `--dry-run` first — it removes every undeclared package, including ones installed by hand
 - Use `[[oci.copy]] source/dest` — the keys are `host`/`image`
 - Use `[bootstrap.compose.*] path =` — Compose needs `project_dir` (absolute) + `files`
-- Use `ghcr.io/jdx/mise:latest` as a base image — since 2026.9.12 it is a **scratch** image with no shell; use the `debian` tag or `COPY --from=`
 - Rely on `[bootstrap].config_roots` — deprecated 2026.9.3, removed 2027.3.3
 - Use `mise bootstrap --from-git` — renamed to `--adopt`, **removed in 2026.10.0** (now an unknown-flag error)
 - Use `state = "absent"` on `brew:`/`choco:`/… packages — only apt (2026.12.15), pacman, scoop, snap, zypper, macports (and dnf on rpm-ostree with `ostree = "layer"`) remove
