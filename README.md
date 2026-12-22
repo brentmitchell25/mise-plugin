@@ -40,7 +40,7 @@ A Claude Code plugin that teaches Claude how to work with [mise](https://mise.jd
 When installed, Claude will:
 - Use the `usage` field for all task arguments (never shell-native `$1`/`$@` patterns)
 - Generate correct TOML-based and file-based tasks with proper configuration
-- Configure dev tools across 19 backends (packslip, aqua, github, npm, cargo, pypi, spinel, etc.)
+- Configure dev tools across 20 backends (packslip, aqua, github, npm, cargo, pypi, spinel, etc.)
 - Set up environment variables, configuration environments, dotenv loading, and secrets
 - Create hooks and file watchers
 - Cache task outputs and replay logs instead of rebuilding (local and remote), and trace `mise run` over OpenTelemetry
@@ -51,7 +51,9 @@ When installed, Claude will:
 - Sandbox risky tasks and read untrusted configs safely (`MISE_SAFE=1`)
 - Provision whole machines with `mise bootstrap`, locally or over SSH (system packages, users, files, services, firewall, Docker Compose, git repos, dotfiles, macOS defaults)
 - Manage dotfiles with `mise dot` — Stow-style dotfile groups, declarative removal, and Git-backed history with rollback and sharing
-- Link version-matched agent skills, and declare, patch, and lock third-party skills from GitHub with `[skills]`
+- Link version-matched agent skills, and declare, patch, and lock third-party skills from GitHub or any git repository with `[skills]`
+- Run one task across tool versions, CI shards, or a remote host, and retry flaky tasks (experimental)
+- Open grouped upgrade pull requests for tools and project dependencies with `mise upgrade --pr` (experimental)
 - Follow mise best practices throughout — including the usage-spec traps verified against the live binary (TOML `usage` strings are Tera-rendered, completers mise shadows, attributes that still hard-error) and the fields that have quietly become no-ops
 
 This plugin is a pure skill — no commands, hooks, or MCP servers. It activates automatically whenever you work with mise.
@@ -68,17 +70,23 @@ This plugin is a pure skill — no commands, hooks, or MCP servers. It activates
 - **Task templates** — `[task_templates]` + `extends` with documented override/deep-merge rules, and `usage` flags that **merge** rather than replace
 - **Daemon prerequisites** — `daemons = [...]` starts and waits for project services before the task body runs
 - **Tags, locks, and run records** — `tags` + `mise run --tag`, cross-worktree `lock` and counted `task.lock_pools`, `mise run --multi`, `summary` output, JSON `--report-file`, `mise run --at <rev>`, and `mise tasks history`/`log`
+- **Matrix, shards, and remote runs** — `matrix` tool-version cells with `--matrix-json` for GitHub Actions, `mise run --shard K/N`, and `mise run --on <host>` over SSH (experimental)
+- **Retries and the built-in shell** — `retry` with flaky-task reporting, and `shell = "mise"` for scripts that behave the same on Linux, macOS, and Windows (experimental)
+- **Per-task tool sets** — `enable_tools` keeps unrelated tools out of a task's `PATH` and cache key, and `mise tasks plan` previews every task call
 - **Per-task output control** — `output` style field, `timeout`, `confirm` with custom answer labels, structured `run`/`depends` with args/env
 - **File tasks configured from TOML** — metadata-only `[tasks.<name>]` blocks add fields `#MISE` headers can't carry (`timeout`, `vars`, sandboxing)
 - **Shared task catalogs** — `task_config.includes` from local dirs, `git::` repos, `oci::` artifacts, or `zip::` URLs
 - **OpenTelemetry tracing** — `otel.enabled`/`otel.logs` export `mise run` spans and task output (experimental)
 
 ### Dev Tools
-- **19 backends** — core, packslip, aqua, github, gitlab, forgejo, http, s3, pypi (formerly pipx), npm, go, cargo, gem, dotnet, conda, spm, spinel (experimental), vfox, asdf (ubi was removed in 2026.11.15); `mise backends switch` for tools the registry moved
+- **20 backends** — core, packslip, aqua, github, gitlab, forgejo, http, s3, pypi (formerly pipx), npm, go, cargo, gem, dotnet, conda, spm, spinel (experimental), nix (experimental), vfox, asdf (ubi was removed in 2026.11.15); `mise backends switch` for tools the registry moved
 - **Packslip** — signed publisher manifests with SSH-style signer pinning, plus version-matched shell completions, man pages, and agent skills
 - **Per-tool options** — version, OS restriction (including `unix`), `postinstall` (with `when = "always"`), install env, aqua `libc`, SLSA signer pinning, gem `source`, `additional_asset_patterns`, table-form `rename_exe` (now on aqua too), github `attestations_since`, cargo `registry`, packslip `trusted_root`, `.msi` unpacking, and core rust/python/java/dotnet options
 - **Lazy tools** — `lazy = true` generates a bootstrap shim and defers install until first invocation
-- **Lockfiles** — `mise.lock` **revision 5** (forge repository IDs, npm provenance pins, `[package-pins]`; revision 6 once it records a declared skill) with npm/Python dependency graphs in sidecars, config-root-scoped `[tool_config] locked`, `mise lock --bump`/`--upgrade`/`--sidecars`/`--check`, `unsupported_platforms`, tool-stub locking, and the built-in 24h `minimum_release_age`
+- **Lockfiles** — `mise.lock` **revision 5** (forge repository IDs, npm provenance pins, `[package-pins]`; revision 6 once it records a declared skill, 7 with native packages) with npm/Python dependency graphs in sidecars, config-root-scoped `[tool_config] locked`, `mise lock --bump`/`--upgrade`/`--sidecars`/`--check`, `unsupported_platforms`, tool-stub locking, and the built-in 24h `minimum_release_age`
+- **Upgrade pull requests** — `mise upgrade --pr`, `[upgrade_prs]` groups with automerge and breaking-change splitting, a generated GitHub workflow, and `mise deps upgrade` for cargo/npm/uv/go/bundler/docker/GitHub Actions (experimental)
+- **Nix and native packages** — `nix:` tools and `mise nix` flakes without a system Nix, and `[packages]` for native libraries (experimental)
+- **Completions for any tool** — `[completions]` entries plus built-in ones for registry tools (experimental)
 - **Shims and aliases** — shell integration, tool aliasing, version aliasing, `shims.exclude`, `shims.untrusted_config` for editors and agents in untrusted clones, tool stubs
 
 ### Environments
@@ -97,7 +105,7 @@ This plugin is a pure skill — no commands, hooks, or MCP servers. It activates
 ### Configuration
 - **Hooks** — cd, enter, leave, preinstall, postinstall, preuninstall, postuninstall triggers, with exact per-hook env vars and cross-config precedence
 - **File watchers** — watch patterns with automatic re-execution
-- **Settings** — ~377 configuration options across 40 namespaces, with types, defaults, and env var overrides (including the ones whose env var names don't follow the `MISE_` rule)
+- **Settings** — ~387 configuration options across 42 namespaces, with types, defaults, and env var overrides (including the ones whose env var names don't follow the `MISE_` rule)
 - **Hierarchical config** — file precedence, merge behavior, configuration environments, `conf.d` folder fragments
 - **Remote config includes** — top-level `include` pulls `[tools]`/`[env]`/`[hooks]` fragments from `git::` or `oci::` refs, with paranoid-mode SHA/digest pinning
 - **Monorepos** — workspace project graphs (Cargo/uv/Go/Node), `[monorepo.task_defaults]`, `[monorepo.path_aliases]`, `^task` upstream deps, `mise run --affected` with `affected_ignore` and per-project lockfile attribution
@@ -107,17 +115,17 @@ This plugin is a pure skill — no commands, hooks, or MCP servers. It activates
 - **Sandboxing** — `[settings.sandbox]` plus per-task `deny_*`/`allow_*` fields (including Linux Unix-socket `deny_unix`/`allow_unix`) and matching CLI flags
 - **Safe mode** — `MISE_SAFE=1` turns mise into an inert config reader for untrusted repos and fork PRs
 - **Trust** — auto-trust rules, safe-config auto-load (and the inline-tool-option exception), git-worktree trust inheritance
-- **Supply chain** — cosign/SLSA/attestation/minisign verification with pinned signer identities, packslip signer pinning, the built-in 24h `minimum_release_age`, the 24h delay `mise self-update` and the installer now apply to mise itself, the `enable_backends` allowlist, and OSV vulnerability audits with `mise audit` (SARIF output, monorepo-wide) / `mise upgrade --vulnerable`
+- **Supply chain** — cosign/SLSA/attestation/minisign verification with pinned signer identities, packslip signer pinning, the built-in 24h `minimum_release_age`, the 24h delay `mise self-update` and the installer now apply to mise itself, the `enable_backends` allowlist, and OSV vulnerability audits with `mise audit` (SARIF output, monorepo-wide) / `mise upgrade --vulnerable`, CycloneDX SBOMs with `mise sbom`, and per-host `http.credentials` for private mirrors
 
 ### Machine Setup
-- **`mise bootstrap`** — declarative end-to-end machine/developer setup across 23 ordered steps: users/groups, vfox plugins, system packages (apt/dnf/pacman/apk/zypper/aur/brew/brew-cask/macos-app/mas/flatpak/nix/winget/scoop), privileged files, SSH keys and client config, system services, firewall rules, Docker Compose projects, git repos, shell activation, macOS defaults, launchd/systemd services and timers, login shell, tools, and a `bootstrap` task
+- **`mise bootstrap`** — declarative end-to-end machine/developer setup across 24 ordered steps: hostname/timezone, users/groups, vfox plugins, system packages (apt/dnf/pacman/apk/zypper/aur/brew/brew-cask/macos-app/mas/flatpak/nix/winget/scoop), privileged files, SSH keys and client config, system services, firewall rules, Docker Compose projects, git repos, shell activation, macOS defaults, launchd/systemd services and timers, login shell, tools, and a `bootstrap` task
 - **Plan/apply workflow** — `mise bootstrap plan` with `--json` and `--detailed-exitcode`, plus per-resource `apply`/`status` subcommands that converge only on real drift
 - **Remote provisioning** — `mise bootstrap remote` applies the same project over SSH to a `[bootstrap.remote.hosts]` inventory or ad-hoc targets, detecting each host's OS/arch/libc and fetching a minisign-verified binary
 - **Declarative dotfiles** — `mise dot` / `mise bootstrap dotfiles` with symlink/symlink-each/copy/template/`absent` modes, `permissions`, Stow-style `dot_prefix` and relative links, inline `content`, glob wildcards, `exclude` patterns, block/line edits, per-OS/profile `variants`, `encrypt`, and `unapply`
 - **Dotfile groups** — `[dotfile_groups]` Stow-package-style trees selected per machine, with orphan detection and `mise dot apply --prune`
 - **Modules** — config environments as removable bootstrap modules via `mise bootstrap unapply`
 - **Dotfiles history** — Git-backed checkpoints via `mise dot save`/`history`/`rollback`/`undo`, a background watcher service, and optional sharing through a setup repository
-- **Agent skills** — `mise skills ls`/`sync` links the version-matched `SKILL.md` bundles that `packslip:` tools publish into each agent's skills directory; `[skills]` (experimental) declares, patches, and locks skills from GitHub repos or local directories, with `mise skills add`/`upgrade`
+- **Agent skills** — `mise skills ls`/`sync` links the version-matched `SKILL.md` bundles that `packslip:` tools publish into each agent's skills directory; `[skills]` (experimental) declares, patches, and locks skills from GitHub, any git repository, or local directories, with `mise skills add`/`remove`/`upgrade`; plus the `mise` skill built into the binary
 - **OCI images** — `mise oci build/push/run` with a built-in registry client, `[[oci.copy]]` layers, and vfox plugin tools, plus official `ghcr.io/jdx/mise` images
 
 ## Installation
@@ -150,7 +158,13 @@ arg "<env>" help="Target environment" { choices "dev" "staging" "prod" }
 flag "-f --force" help="Skip confirmation"
 '''
 confirm = "Deploy to {{usage.env}}?"
-run = './scripts/deploy.sh ${usage_env?} ${usage_force:+--force}'
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+args=("${usage_env?}")
+if [ "${usage_force:-false}" = "true" ]; then args+=(--force); fi
+./scripts/deploy.sh "${args[@]}"
+'''
 ```
 
 ### 2. File-based tasks for migrations
@@ -169,7 +183,7 @@ set -euo pipefail
 direction="${usage_direction?}"
 count="${usage_count:-1}"
 
-if [ -n "${usage_dry_run:-}" ]; then
+if [ "${usage_dry_run:-false}" = "true" ]; then
   echo "Would run $count migration(s) $direction"
   exit 0
 fi
@@ -487,11 +501,9 @@ set -euo pipefail
 svc_dir="infrastructure/${usage_service?}/application"
 cd "$svc_dir"
 terraform init -backend-config="env/${usage_environment?}.backend.hcl" -reconfigure
-terraform plan \
-  -var-file="env/${usage_environment?}.tfvars" \
-  ${usage_destroy:+-destroy} \
-  ${usage_lock:+-lock=true} \
-  -out="${usage_environment}.tfplan"
+args=(-var-file="env/${usage_environment?}.tfvars" -lock="${usage_lock:-true}" -out="${usage_environment?}.tfplan")
+if [ "${usage_destroy:-false}" = "true" ]; then args+=(-destroy); fi
+terraform plan "${args[@]}"
 '''
 
 [tasks."infra:apply"]
@@ -532,7 +544,7 @@ terraform apply "${usage_environment?}.tfplan"
 '''
 ```
 
-The environment completer reads the service from `{{ words[PREV] }}` because `usage_*` variables aren't set while completing. It's wrapped in `{% raw %}` because mise Tera-renders TOML `usage` strings before usage sees them. A bare `{{ words[PREV] }}` stops the task from loading and breaks tab-completion for every task in the project.
+The environment completer reads the service from `{{ words[PREV] }}` because `usage_*` variables aren't set while completing. It's wrapped in `{% raw %}` because mise Tera-renders TOML `usage` strings before usage sees them. A bare `{{ words[PREV] }}` stops that task from loading and breaks its tab-completion.
 
 ### 2. Dockerized microservice build pipeline with caching
 
@@ -556,12 +568,9 @@ run = '''
 #!/usr/bin/env bash
 set -euo pipefail
 image="{{vars.registry}}/${usage_service?}:${usage_tag:-latest}"
-docker build \
-  ${usage_no_cache:+--no-cache} \
-  --label "git.sha={{vars.git_sha}}" \
-  -t "$image" \
-  -f "services/${usage_service?}/Dockerfile" \
-  "services/${usage_service?}"
+args=(--label "git.sha={{vars.git_sha}}" -t "$image" -f "services/${usage_service?}/Dockerfile")
+if [ "${usage_no_cache:-false}" = "true" ]; then args+=(--no-cache); fi
+docker build "${args[@]}" "services/${usage_service?}"
 echo "Built $image"
 '''
 
@@ -576,10 +585,9 @@ run = '''
 #!/usr/bin/env bash
 set -euo pipefail
 image="{{vars.registry}}/${usage_service?}:latest"
-docker run --rm \
-  -e CI=true \
-  ${usage_verbose:+-e VERBOSE=1} \
-  "$image" npm test
+args=(--rm -e CI=true)
+if [ "${usage_verbose:-false}" = "true" ]; then args+=(-e VERBOSE=1); fi
+docker run "${args[@]}" "$image" npm test
 '''
 
 [tasks."docker:publish"]
@@ -616,7 +624,7 @@ for svc in "${services[@]}"; do
   echo "=== Building $svc ==="
   mise run docker:build "$svc"
   mise run docker:test "$svc"
-  if [ -n "${usage_publish:-}" ]; then
+  if [ "${usage_publish:-false}" = "true" ]; then
     mise run docker:publish "$svc"
   fi
 done
@@ -642,7 +650,7 @@ echo "Pipeline complete."
 set -euo pipefail
 
 bump="${usage_bump?}"
-dry="${usage_dry_run:-}"
+dry="${usage_dry_run:-false}"
 pre="${usage_pre:-}"
 
 if [ -n "$(git status --porcelain)" ]; then
@@ -669,7 +677,7 @@ else
   changelog=$(git log --pretty=format:"- %s (%h)" --no-merges)
 fi
 
-if [ -n "$dry" ]; then
+if [ "$dry" = "true" ]; then
   echo "[dry-run] Would bump to ${new_version}, tag, and push."
   exit 0
 fi
@@ -682,7 +690,7 @@ git commit -m "chore(release): ${new_version}"
 git tag -a "v${new_version}" -m "Release ${new_version}"
 git push && git push --tags
 
-if [ -n "${usage_publish:-}" ]; then
+if [ "${usage_publish:-false}" = "true" ]; then
   npm publish ${pre:+--tag "$pre"}
 fi
 
@@ -709,7 +717,7 @@ run = '''
 set -euo pipefail
 dir="${usage_direction:-up}"
 steps="${usage_steps:-0}"
-if [ -n "${usage_dry_run:-}" ]; then
+if [ "${usage_dry_run:-false}" = "true" ]; then
   migrate -database "$DATABASE_URL" -path db/migrations "$dir" -v $steps 2>&1 | head -50
   echo "[dry-run] No changes applied."
   exit 0
@@ -768,9 +776,11 @@ set -euo pipefail
 svc="${usage_service?}"
 tag="${usage_tag:-latest}"
 ns="${usage_namespace:-$(kubectl config view --minify -o jsonpath='{..namespace}')}"
+args=(-n "${ns:-default}" -f -)
+if [ "${usage_dry_run:-false}" = "true" ]; then args+=(--dry-run=client); fi
 kustomize build "k8s/services/${svc}" | \
   sed "s|:latest|:${tag}|g" | \
-  kubectl apply ${usage_dry_run:+--dry-run=client} -n "${ns:-default}" -f -
+  kubectl apply "${args[@]}"
 '''
 
 [tasks."k8s:rollback"]
@@ -812,21 +822,24 @@ The skill provides Claude with comprehensive knowledge of:
 | Area | Details |
 |------|---------|
 | **Tasks** | All fields (run, depends, sources, outputs, cache, usage, extends, timeout, output, confirm, `skip_if`, `secrets`, `tags`, `lock` (incl. `task.lock_pools` slots), pass_through_env, sandbox, etc.), `#MISE` headers (every field except run/run_windows/file/usage), task discovery and naming rules, TOML metadata overlays for file tasks, structured run/depends and tag dependencies, `!@gitignore` sources, `[task_templates]`, remote `git::`/`oci::`/`zip::` task catalogs (experimental-gated), `mise run --tag`/`--multi`/`--global`, cross-run task locks, `summary` output, `--report-file` JSON run reports, `mise run --at <rev>`, `mise tasks history`/`mise tasks log`, `mise watch` flags |
-| **Usage Spec** | Full arg/flag/cmd/complete reference for usage-lib 7.6 (as bundled by mise 2026.12.6) — child-block `choices` (the inline form is silently ignored), `choices run=`/`env=`, `validate=`, nested and delegated `complete` and every built-in completer type, `$usage_cmd`, `effect=`, `unknown_env` typo checks, `env` nodes, `~`/`$VAR/` path completion, parent flag rules under subcommands, correct boolean-flag tests, env var access patterns — plus Tera rendering of TOML specs, completers mise shadows, trust-gated dynamic completion, and the attributes that still misbehave |
+| **Usage Spec** | Full arg/flag/cmd/complete reference for usage-lib 7.6 (as bundled by mise 2026.12.15) — child-block `choices` (the inline form is silently ignored), `choices run=`/`env=`, `validate=`, nested and delegated `complete` and every built-in completer type, `$usage_cmd`, `effect=`, `unknown_env` typo checks, `env` nodes, `~`/`$VAR/` path completion, parent flag rules under subcommands, correct boolean-flag tests, env var access patterns — plus Tera rendering of TOML specs, completers mise shadows, trust-gated dynamic completion, and the attributes that still misbehave |
+| **Scaling Tasks** | `matrix`/`--matrix`/`--matrix-json`, `--shard` with `MISE_SHARD_FILES`, `mise run --on <host>` (what is sent, returned, and refused), `retry` and flaky reporting, the built-in shell and its differences from bash (all experimental) |
 | **Tracing** | `otel.enabled`/`otel.logs` (export needs `experimental`), OTLP env vars, span attributes, `TRACEPARENT` propagation, TTY side effects |
 | **Task Caching** | Freshness and staleness rules (incl. dependency state across runs), `skip_if` probes, `cache = {}`, result-only `outputs = []`, `input_groups`/`@group:` refs, `global_inputs`, `command_inputs`, cache-key contents and miss reasons, `--task-cache` modes, `mise cache task`, remote cache settings and the `mbx-cache` server |
-| **Dev Tools** | 19 backends and how a short name picks one, per-tool options (unknown options fail installs), `lazy`/`lazy_bins`, `version_order` (incl. `published_at`), `bump = false`, `enable_backends`, version formats, backend-specific config (packslip, aqua, github, http, s3, cargo, pypi, npm, gem, conda, spinel, etc.), automatic tool updates, identity install layout and `mise installs`, verified download cache, the IDE `global` link, `mise backends switch`, tool stubs, lockfiles (revision 5, or 6 with declared skills; `generate` mode, checksums required by `--locked`, `mise lock --check`), `mise audit` vulnerability checks (SARIF, `--monorepo`), `minimum_release_age` on every backend, provenance and signer pinning (npm provenance on by default) |
-| **Daemons** | `[daemons]`, `[daemon_groups]`, `[daemons_settings]`, `[daemon_providers]`, five service presets, custom `run`/`task` daemons, cross-project references, worktree-aware `port = "auto"` and `<NAME>_URL`, named ports and declared `url`s, cross-project `<REF>_PORT`/`<REF>_URL` exports, `proxy_idle_timeout`, readiness timeouts, Windows container daemons, provider database pruning, task `daemons` prerequisites |
+| **Dev Tools** | 20 backends and how a short name picks one, per-tool options (unknown options fail installs), `lazy`/`lazy_bins`, `version_order` (incl. `published_at`), `bump = false`, `enable_backends`, version formats, backend-specific config (packslip, aqua, github, http, s3, cargo, pypi, npm, gem, conda, spinel, etc.), automatic tool updates, identity install layout and `mise installs`, verified download cache, the IDE `global` link, `mise backends switch`, tool stubs, lockfiles (revision 5, 6 with declared skills, or 7 with native packages; `verify_installs`; `generate` mode, checksums required by `--locked`, `mise lock --check`), `mise audit` vulnerability checks (SARIF, `--monorepo`), `minimum_release_age` on every backend, provenance and signer pinning (npm provenance on by default) |
+| **Upgrade PRs** | `mise upgrade --pr`, `[upgrade_prs]` groups and keys, the generated workflow, automerge, fixups, `mise deps upgrade` providers and custom `[deps.<name>.upgrade]` (experimental) |
+| **Nix and Packages** | `nix:` tools, `mise nix build/dev/run/eval/store`, `--flake` shells, `[packages]` and task `packages`, lockfile revision 7 (experimental) |
+| **Daemons** | `[daemons]`, `[daemon_groups]`, `[daemons_settings]`, `[daemon_providers]`, five service presets, custom `run`/`task` daemons, cross-project references, worktree-aware `port = "auto"` and `<NAME>_URL`, named ports and declared `url`s, cross-project `<REF>_PORT`/`<REF>_URL` exports, `proxy_idle_timeout`, readiness timeouts, Windows container daemons, provider database pruning, `main_checkout` sharing across worktrees, task `daemons` prerequisites |
 | **Diagnostics** | `[doctor.checks]` fields (templated, with `depends` ordering), statuses, concurrency and output limits, `mise doctor project --json` |
 | **Environments** | env vars, `_.path`/`_.file` (incl. `find_up`)/`_.source`/`_.python.venv` directives, `mise-dotenv` parsing, configuration environments, `.miserc.toml`/`.miserc.local.toml` and named `[env_sets]`, required/redacted vars, per-machine `[vars]` prompts and `mise vars`, task-scoped fnox secrets plus sops/age and secret hygiene, Tera v2 templates (incl. `read_json`/`read_yaml`/`read_toml`) |
 | **Hooks** | cd/enter/leave/preinstall/postinstall/preuninstall/postuninstall hooks, firing order and working directory, exact per-hook env vars, task hooks and trust, cross-config precedence, prompt-time file watchers (`MISE_WATCH_FILES_GIT_REWRITTEN`) |
 | **Wrappers** | `[wrappers]` command interception (Tera-templated values, `argv` branching), the replay cache (`shims.wrapper_cache`), and `activate_shims` |
 | **Security** | `[settings.sandbox]` and its platform matrix, per-task deny/allow fields (incl. Linux `deny_unix`/`allow_unix`), `MISE_SAFE=1` (what it refuses vs. ignores), paranoid categories, `shims.untrusted_config`, trust rules (what needs trust, implicit trust, ignored untrusted `[settings]`), supply-chain verification |
-| **Machine Bootstrap** | `mise bootstrap` (23 steps: accounts, plugins, packages, files, SSH, services, firewall, compose, repos, dotfiles, shell activation, macOS defaults and login items, launchd/systemd units, login shell, tools, settings plugins, task), 16 package managers (incl. MacPorts) plus unprefixed packages, apt sources and COPR repos, `[bootstrap.settings.macos.*]` preferences, marked `[bootstrap.files]` blocks, run0/doas elevation, modules and `bootstrap unapply`, `mise dot` dotfiles (merge edits, `depends` ordering, `main_checkout`, local-only and per-machine history, `mise dot files`) + dotfile groups + Git-backed history (incl. `MISE_TILDE_HOME` and `--rehome`), pull-mode updates, OCI images |
-| **Agent Skills** | `mise skills sync` into one or many agent directories (`skills.dirs`), declared `[skills]` from GitHub or `path:` (experimental), `mise skills add`/`upgrade`, release-following `version`, `patches`, lockfile v6 pins, and safe/paranoid rules |
+| **Machine Bootstrap** | `mise bootstrap` (24 steps: host settings, accounts, plugins, packages, files, SSH, services, firewall, compose, repos, dotfiles, shell activation, macOS defaults and login items, launchd/systemd units, login shell, tools, settings plugins, task), 16 package managers (incl. MacPorts) plus unprefixed packages, apt sources and COPR repos, `[bootstrap.settings.macos.*]` preferences, marked `[bootstrap.files]` blocks, run0/doas elevation, modules and `bootstrap unapply`, `mise dot` dotfiles (merge edits, `depends` ordering, `main_checkout`, local-only and per-machine history, `mise dot files`) + dotfile groups + Git-backed history (incl. `MISE_TILDE_HOME` and `--rehome`), pull-mode updates, OCI images |
+| **Agent Skills** | `mise skills sync` into one or many agent directories (`skills.dirs`), the built-in `mise` skill, declared `[skills]` from GitHub, `git::`, or `path:` (experimental), directory entries, `mise skills add`/`remove`/`upgrade`, release-following `version`, `patches`, lockfile v6 pins, and safe/paranoid rules |
 | **Dependencies** | `[deps]` providers (npm, uv, poetry, go, bundler, dart, flutter, git-submodule, …) and `mise deps` |
 | **Monorepos** | `monorepo_root`, `[monorepo].config_roots`, `[monorepo.path_aliases]`, `//path:task` syntax, workspace project graph (Cargo/uv/Go/Gradle/Node) and `[monorepo.projects]` overrides, `[monorepo.task_defaults]`, `^task` upstream deps, `mise run --affected` (incl. working-tree changes, `sources`-based selection outside a monorepo, `affected_ignore`, per-project `pnpm-lock.yaml`/`uv.lock`/`Cargo.lock` attribution, and `MISE_AFFECTED*` for tasks) |
-| **Configuration** | File hierarchy and the global override file, ~377 settings across 40 namespaces, `conf.d` file and folder fragments, remote (`git::`/`oci::`/`zip::`) and local `include`, merge behavior by section, `mise config explain`, minimum version, CI (`jdx/mise-action@v5`, download-cache pattern, PowerShell installer), IDE setup and the `mise lsp` language server, MCP server, deprecation calendar |
+| **Configuration** | File hierarchy and the global override file, ~387 settings across 42 namespaces, `conf.d` file and folder fragments, remote (`git::`/`oci::`/`zip::`) and local `include`, merge behavior by section, `mise config explain`, minimum version, CI (`jdx/mise-action@v5`, download-cache pattern, PowerShell installer), IDE setup and the `mise lsp` language server, MCP server, deprecation calendar |
 | **Best Practices** | DO/DON'T patterns, complete examples, common gotchas |
 
 ## Requirements
