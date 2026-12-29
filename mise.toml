@@ -4,8 +4,7 @@
 # These tasks handle versioning, validation, and release workflows.
 
 [vars]
-skill_path = "skills/mise/SKILL.md"
-skill_dir = "skills/mise"
+plugins = "mise mise-tools"   # each is plugins/<name> with one skill, skills/<name>
 
 [tasks."update:readme"]
 description = "Check README and plugin metadata for drift against live mise data"
@@ -21,10 +20,13 @@ run = '''
 set -uo pipefail   # deliberately not -e: collect every failure, then exit once
 
 readme="README.md"
-plugin=".claude-plugin/plugin.json"
 marketplace=".claude-plugin/marketplace.json"
-skill="{{vars.skill_path}}"
-skill_dir="{{vars.skill_dir}}"
+names="{{vars.plugins}}"
+manifests=(); skill_dirs=()
+for n in $names; do
+  manifests+=("plugins/$n/.claude-plugin/plugin.json")
+  skill_dirs+=("plugins/$n/skills/$n")
+done
 fail=0
 
 ok()   { printf '  \033[32m✓\033[0m %s\n' "$*"; }
@@ -61,7 +63,7 @@ stale() {
 echo "Backends (from the installed mise binary)"
 if command -v mise >/dev/null 2>&1; then
   n_backends=$(mise backends ls | grep -c .)
-  for f in "$readme" "$plugin" "$skill_dir"; do
+  for f in "$readme" plugins/*/README.md "${manifests[@]}" "${skill_dirs[@]}"; do
     check_count "$f" '[0-9]+ backends' "$n_backends" "backends"
   done
 else
@@ -82,13 +84,13 @@ if [ -n "$schema" ] && [ -s "$schema" ]; then
   n_settings=$(jq '[.["$defs"].settings | paths(type=="object" and has("description") and (has("properties")|not)) | select(index("additionalProperties") | not)] | length' "$schema")
   n_ns=$(jq '[.["$defs"].settings.properties | to_entries[] | select(.value.properties != null)] | length' "$schema")
   n_keys=$(jq '.properties | keys | length' "$schema")
-  for f in "$readme" "$plugin" "$skill_dir"; do
+  for f in "$readme" plugins/*/README.md "${manifests[@]}" "${skill_dirs[@]}"; do
     check_count "$f" '[0-9]+ (configuration options|settings)' "$n_settings" "settings"
   done
-  for f in "$readme" "$skill_dir"; do
+  for f in "$readme" "${skill_dirs[@]}"; do
     check_count "$f" '[0-9]+ namespaces|namespaces \([0-9]+\)' "$n_ns" "setting namespaces"
   done
-  check_count "$skill_dir" '\([0-9]+; authoritative' "$n_keys" "top-level config keys"
+  check_count plugins/mise/skills/mise '\([0-9]+; authoritative' "$n_keys" "top-level config keys"
 else
   skip "schema checks skipped"
 fi
@@ -96,26 +98,30 @@ fi
 echo
 echo "Stale references"
 stale "$readme" 'rust_cache' "rust_cache (a deprecated no-op; should not be advertised)"
-stale "$plugin" 'rust_cache|Rust action cache' "Rust action cache (deprecated no-op)"
+for f in "${manifests[@]}"; do stale "$f" 'rust_cache|Rust action cache' "Rust action cache (deprecated no-op)"; done
 stale "$readme" '"pipx:' 'a "pipx:" example (prefer the "pypi:" spelling)'
 
 echo
 echo "Metadata consistency"
-pv=$(jq -r '.version' "$plugin")
-mv=$(jq -r '.plugins[0].version' "$marketplace")
-if [ "$pv" = "$mv" ]; then
-  ok "plugin.json and marketplace.json agree on version $pv"
-else
-  bad "version mismatch: plugin.json=$pv marketplace.json=$mv"
-fi
+first=""
+for n in $names; do
+  pv=$(jq -r '.version' "plugins/$n/.claude-plugin/plugin.json")
+  mv=$(jq -r --arg n "$n" '.plugins[] | select(.name == $n) | .version' "$marketplace")
+  first="${first:-$pv}"
+  if [ "$pv" = "$mv" ] && [ "$pv" = "$first" ]; then
+    ok "$n: plugin.json and marketplace.json agree on version $pv"
+  else
+    bad "$n: version mismatch: plugin.json=$pv marketplace.json=$mv (plugins share one version, $first)"
+  fi
 
-skill_desc=$(awk '/^description:/{sub(/^description: */,""); print; exit}' "$skill")
-mp_desc=$(jq -r '.plugins[0].description' "$marketplace")
-if [ "$skill_desc" = "$mp_desc" ]; then
-  ok "marketplace description matches the skill frontmatter"
-else
-  bad "marketplace plugin description has drifted from the skill frontmatter description"
-fi
+  skill_desc=$(awk '/^description:/{sub(/^description: */,""); print; exit}' "plugins/$n/skills/$n/SKILL.md")
+  mp_desc=$(jq -r --arg n "$n" '.plugins[] | select(.name == $n) | .description' "$marketplace")
+  if [ "$skill_desc" = "$mp_desc" ]; then
+    ok "$n: marketplace description matches the skill frontmatter"
+  else
+    bad "$n: marketplace description has drifted from the skill frontmatter description"
+  fi
+done
 
 echo
 if [ "$fail" = 0 ]; then
@@ -132,7 +138,7 @@ fi
 '''
 
 [tasks."update:version"]
-description = "Bump plugin version in plugin.json and marketplace.json"
+description = "Bump the shared version of both plugins and the marketplace"
 usage = '''
 arg "<version>" help="New version number (e.g., 1.1.0)"
 '''
@@ -142,13 +148,15 @@ set -euo pipefail
 version="${usage_version?}"
 echo "Bumping to version $version..."
 
-# Update plugin.json
-jq --arg v "$version" '.version = $v' .claude-plugin/plugin.json > /tmp/plugin.json.tmp
-mv /tmp/plugin.json.tmp .claude-plugin/plugin.json
+tmp=$(mktemp)
+for n in {{vars.plugins}}; do
+  manifest="plugins/$n/.claude-plugin/plugin.json"
+  jq --arg v "$version" '.version = $v' "$manifest" > "$tmp" && cat "$tmp" > "$manifest"
+done
 
-# Update marketplace.json (per-plugin only; root-level version key intentionally omitted)
-jq --arg v "$version" '.plugins[0].version = $v' .claude-plugin/marketplace.json > /tmp/marketplace.json.tmp
-mv /tmp/marketplace.json.tmp .claude-plugin/marketplace.json
+# Per-plugin versions only; root-level version key intentionally omitted
+jq --arg v "$version" '.plugins[].version = $v' .claude-plugin/marketplace.json > "$tmp" && cat "$tmp" > .claude-plugin/marketplace.json
+rm -f "$tmp"
 
 echo "Updated plugin.json and marketplace.json to version $version"
 echo "Don't forget to commit and push!"
@@ -165,8 +173,8 @@ run = '''
 #!/usr/bin/env bash
 set -euo pipefail
 echo "Update workflow:"
-echo "1. Run /update-skill in Claude Code to crawl docs and update SKILL.md"
-echo "2. Review changes in skills/mise/SKILL.md"
+echo "1. Run /update-skill in Claude Code to crawl docs and update the skills"
+echo "2. Review changes in plugins/"
 echo "3. Run: mise run update:version ${usage_version?}"
 echo "4. Run: git add -A && git commit -m 'feat: update skill to v${usage_version?}'"
 if [ -z "${usage_no_push:-}" ]; then
@@ -175,12 +183,16 @@ fi
 '''
 
 [tasks.lint]
-description = "Validate skill file structure"
+description = "Validate skill structure and the plugin directory's file and size limits"
 run = '''
 #!/usr/bin/env bash
 set -euo pipefail
-skill="{{vars.skill_path}}"
-refs="{{vars.skill_dir}}/references"
+fail=0
+
+for n in {{vars.plugins}}; do
+root="plugins/$n"
+skill="$root/skills/$n/SKILL.md"
+refs="$root/skills/$n/references"
 
 echo "Checking $skill and $refs/..."
 
@@ -191,7 +203,11 @@ if ! head -1 "$skill" | grep -q "^---"; then
 fi
 
 # Check required SKILL.md sections
-for section in "STRICT ENFORCEMENT" "Overview" "Reference Files" "Best Practices"; do
+case "$n" in
+  mise) rule="STRICT ENFORCEMENT"; core="task-definition usage-spec task-configuration environments" ;;
+  *)    rule="Usage Field Required"; core="dev-tools bootstrap" ;;
+esac
+for section in "$rule" "Overview" "Reference Files" "Best Practices"; do
   if ! grep -q "$section" "$skill"; then
     echo "WARNING: Missing section: $section"
   fi
@@ -212,14 +228,14 @@ fi
 
 # Core reference files exist, every reference file is linked from SKILL.md,
 # and every SKILL.md link points at a file that exists
-for name in task-definition usage-spec task-configuration dev-tools environments; do
+for name in $core; do
   [ -f "$refs/$name.md" ] || echo "WARNING: Missing reference file: $refs/$name.md"
 done
 for f in "$refs"/*.md; do
   grep -qF "](references/$(basename "$f")" "$skill" || echo "WARNING: $f is not linked from $skill"
 done
 grep -oE '\]\(references/[^)#]+' "$skill" | sed 's/^](//' | sort -u | while read -r p; do
-  [ -f "{{vars.skill_dir}}/$p" ] || echo "WARNING: $skill links to missing $p"
+  [ -f "$root/skills/$n/$p" ] || echo "WARNING: $skill links to missing $p"
 done
 
 # Check for blocked patterns in examples.
@@ -245,5 +261,24 @@ if [ -n "$violations" ]; then
   echo "WARNING: Found potentially unblocked shell-native arg patterns"
 fi
 
+# Claude plugin directory limits for organizations that aren't Verified:
+# only these file types, and at most 500 KiB for everything except images.
+other=$(find "$root" -type f ! -name LICENSE ! -name '*.md' ! -name '*.txt' ! -name '*.json' ! -name '*.yaml' ! -name '*.yml' \
+  ! -name '*.png' ! -name '*.jpg' ! -name '*.jpeg' ! -name '*.gif' ! -name '*.webp' ! -name '*.ico')
+if [ -n "$other" ]; then
+  echo "ERROR: file types the plugin directory refuses:"
+  echo "$other"
+  fail=1
+fi
+bytes=$(find "$root" -type f ! -name '*.png' ! -name '*.jpg' ! -name '*.jpeg' ! -name '*.gif' ! -name '*.webp' ! -name '*.ico' -exec cat {} + | wc -c | tr -d ' ')
+if [ "$bytes" -gt 512000 ]; then
+  echo "ERROR: $root holds $((bytes / 1024)) KiB of text (directory limit 500 KiB) - condense it or move a topic to another plugin"
+  fail=1
+else
+  echo "$root: $((bytes / 1024)) of 500 KiB used"
+fi
+done
+
+[ "$fail" = 0 ] || exit 1
 echo "Validation complete."
 '''

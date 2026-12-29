@@ -822,7 +822,7 @@ dotfiles.default_mode = "symlink"  # symlink|symlink-each|copy|template
 # 2026.9.13+: delete a file on every machine that applied the config (file or symlink only, no globs)
 "~/.oldrc" = { mode = "absent" }
 # 2026.9.13+: permissions on copies/templates/inline content — or ALONE, managing only an existing target's mode
-"~/.netrc" = { source = "netrc", mode = "copy", permissions = "0600" }
+"~/.config/app/private.toml" = { source = "app/private.toml", mode = "copy", permissions = "0600" }
 "~/.ssh" = { permissions = "0700" }
 # 2026.9.13+: remove the target when the template renders empty (only what mise last wrote)
 "~/.config/work.env" = { source = "work.env.tmpl", mode = "template", remove_empty = true }
@@ -985,7 +985,8 @@ mise dot untrack ~/.zshrc
 mise dot paths [--noisy]                      # what history tracks, and under which policies
 mise dot track --dry-run ~/.config/app        # 2026.9.13: preview files/size/what is left out
 mise dot paths --preview ~/.config/app        # same preview; warns above 5,000 files or 256 MiB
-mise dot track --allow-plaintext ~/.netrc     # 2026.9.16: store a credential-named file unencrypted
+mise dot track --allow-plaintext ~/.config/app/token-limits.toml  # 2026.9.16: track a file that only LOOKS
+                                              # like a credential by name; never use it for a real one
 mise dot files ~/.config                      # 2026.11.5: each file's state — tracked, excluded,
                                               # omitted, untracked, partial, local (-r/--recursive,
                                               # --tracked, --untracked, -J/--json)
@@ -993,7 +994,7 @@ mise dot files ~/.config                      # 2026.11.5: each file's state —
 
 `track`/`untrack`/`add`/`edit` accept relative paths (home paths are stored as `~/…`, 2026.11.5). `mise dot sync` merges exclusions added on two machines (2026.11.4); removals and `!glob` changes on both sides still conflict. A SHA-1 vs SHA-256 object-format mismatch with the origin is converted automatically (2026.12.4; checkpoint numbers kept, the original kept as `$MISE_STATE_DIR/history/repo-<format>-<time>.git`; Git ≥ 2.41 needed to detect an empty origin's format). In `mise dot pull --take-remote/--keep-local <path>`, the path picks **which conflict** to decide; once none is undecided the same command writes all incoming changes (`--dry-run` to preview).
 
-**When `~` moves (2026.12.6).** History refuses to save (including the watcher and rollback/pull checkpoints) while it holds files saved under an old home — after `MISE_TILDE_HOME` changes or a new home directory. Copy the files into the new home, then run `mise dot save --rehome` (no paths; refuses if a saved file is missing, unreadable, or over the size limits; per selected profile, e.g. `mise -E work dot save --rehome`). `mise dot status` suggests it. A history watcher service needs the variable in its own environment: `[bootstrap.services.mise-history] builtin = "history-watch"`, `environment = { MISE_TILDE_HOME = "…" }`, then `mise bootstrap services apply`. See `MISE_TILDE_HOME` in [Key Environment Variables](settings.md#key-environment-variables).
+**When `~` moves (2026.12.6).** History refuses to save (including the watcher and rollback/pull checkpoints) while it holds files saved under an old home — after `MISE_TILDE_HOME` changes or a new home directory. Copy the files into the new home, then run `mise dot save --rehome` (no paths; refuses if a saved file is missing, unreadable, or over the size limits; per selected profile, e.g. `mise -E work dot save --rehome`). `mise dot status` suggests it. A history watcher service needs the variable in its own environment: `[bootstrap.services.mise-history] builtin = "history-watch"`, `environment = { MISE_TILDE_HOME = "…" }`, then `mise bootstrap services apply`. See `MISE_TILDE_HOME` in Key Environment Variables (`mise` skill, `references/settings.md`).
 
 **Credential filtering is by filename, not contents:** `.netrc`, `*.age`, `*.key`, `*.pem`, `*.gpg`, `*.kdbx`, `id_*` (including `id_ed25519.pub`), `*token*`, `*secret*`, `credentials*`, `oauth*`, and under the mise config dir `github_tokens.toml`, `hosts.yml`, `age.txt`. `*.local.toml` is **always** omitted, even with encryption. `mise dot paths` lists omissions with reasons.
 

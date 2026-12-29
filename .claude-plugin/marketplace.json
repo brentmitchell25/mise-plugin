@@ -4,29 +4,50 @@
     "name": "Brent Mitchell"
   },
   "metadata": {
-    "description": "Comprehensive mise skill for Claude Code covering the full mise ecosystem: tasks, dev tools, environments, hooks, daemons, diagnostics, machine bootstrap, and configuration.",
-    "repository": "https://github.com/brentmitchell25/mise-plugin",
-    "license": "MIT"
+    "description": "mise skills for Claude Code covering the full mise ecosystem: tasks, dev tools, environments, hooks, daemons, diagnostics, machine bootstrap, and configuration."
   },
   "plugins": [
     {
       "name": "mise",
-      "description": "Use when working with mise - creating or editing mise.toml, .mise.toml, mise.local.toml, or file tasks; defining tasks and their usage-spec arguments; managing dev tools, backends, and lockfiles; configuring environments, secrets, hooks, daemons, sandboxing, or settings; machine bootstrap and dotfiles; monorepo workspaces; or running any mise CLI command.",
-      "source": "./",
+      "description": "Use when working with mise - creating or editing mise.toml, .mise.toml, mise.local.toml, or file tasks; defining tasks and their usage-spec arguments; configuring environments, secrets, hooks, daemons, sandboxing, monorepo workspaces, or settings; or running any mise CLI command. For [tools], backends, lockfiles, machine bootstrap, or dotfiles, also use the mise-tools skill.",
+      "source": "./plugins/mise",
       "category": "development",
       "keywords": [
         "mise",
         "tasks",
         "task-runner",
-        "devtools",
         "toml",
         "build-system",
         "developer-environment",
+        "environments",
+        "hooks",
+        "usage-spec",
         "daemons",
-        "bootstrap",
-        "dotfiles"
+        "monorepo"
       ],
-      "version": "2.19.2"
+      "dependencies": [
+        "mise-tools"
+      ],
+      "version": "3.0.0"
+    },
+    {
+      "name": "mise-tools",
+      "description": "Use when installing or provisioning things with mise - adding, pinning, or upgrading [tools], choosing a backend, lockfiles, shims, tool audits and SBOMs; nix tools and native [packages]; [deps] and upgrade pull requests; [bootstrap] machine or fleet setup, dotfiles, and OCI images; agent [skills]; or using a different git, gh, npm, or Claude Code account per directory tree.",
+      "source": "./plugins/mise-tools",
+      "category": "development",
+      "keywords": [
+        "mise",
+        "devtools",
+        "tool-management",
+        "lockfile",
+        "bootstrap",
+        "dotfiles",
+        "packslip",
+        "nix",
+        "agent-skills",
+        "developer-environment"
+      ],
+      "version": "3.0.0"
     }
   ]
 }

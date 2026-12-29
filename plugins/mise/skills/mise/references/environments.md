@@ -44,7 +44,7 @@ mise set -E staging NODE_ENV=staging  # subcommand -E/--env writes mise.staging.
                                 # (a GLOBAL `mise -E staging set …` only selects which files load)
 mise set --override AWS_PROFILE=personal   # 2026.10.14: global override file (beats all project config)
 mise set --prompt PASSWORD      # Interactive prompt — input is MASKED only with --age-encrypt
-cat private.key | mise set --stdin MY_KEY  # From stdin (single key, read to EOF)
+mise set --stdin CA_CERT < ca.pem          # From stdin (single key, read to EOF)
 mise set NODE_ENV               # 2026.11.13: print the exported value of one key
 mise unset NODE_ENV             # Remove (from EVERY [[env]] group that sets it)
 mise env                        # Export all
@@ -186,7 +186,7 @@ _.source = { path = "./script_2.sh", tools = true }
 - One file can't mix `[env]` and `[[env]]` (`duplicate key` at `[[env]]`). Convert the whole file.
 - A directive written below a `[tasks.*]` header belongs to that task. Uncommented it's `unknown field '_'`; commented out it silently does nothing.
 
-Worked example, including ordering rules for a script that reads a variable: [per-tree identity](per-tree-identity.md#two-_source-scripts-in-one-tree).
+Worked example, including ordering rules for a script that reads a variable: per-tree identity (`mise-tools` skill, `references/per-tree-identity.md`).
 
 > Array parsing was tightened in 2026.7.12: accidental array forms for `vars` and task `env`/`vars` are rejected. Intentional `[[env]]` and directive-level arrays (`_.source`, `_.file`, `_.path`) remain supported.
 
@@ -198,7 +198,7 @@ NODE_VERSION = { value = "{{ tools.node.version }}", tools = true }
 _.path = { path = ["{{env.GEM_HOME}}/bin"], tools = true }
 ```
 
-Plain entries resolve in written order, so a script without `tools = true` sees only the variables above it. `tools = true` entries resolve after **every** plain entry from **every** config file. A global `_.source = { …, tools = true }` therefore sees a project's override of a variable it reads (verified on 2026.10.25). See [per-tree identity](per-tree-identity.md#global-default).
+Plain entries resolve in written order, so a script without `tools = true` sees only the variables above it. `tools = true` entries resolve after **every** plain entry from **every** config file. A global `_.source = { …, tools = true }` therefore sees a project's override of a variable it reads (verified on 2026.10.25).
 
 ### Profiles / Configuration Environments (`MISE_ENV`)
 
@@ -250,7 +250,7 @@ env = ["workstation"]          # loads workstation, ssh, pac, raycast — in tha
 ```
 **Project miserc limits (2026.11.15):** only the first 64 `env` entries and 64 entries of each override-filename list are used, and `env_sets` from all project miserc files together may name 64 environments (overflow ignored with a warning; global, system, `MISE_ENV`, and `-E` are unlimited). Project env names must match `[A-Za-z0-9][A-Za-z0-9_.-]*`. Since **2026.12.2** a project miserc's env selection (`env`, `env_sets`, `auto_env`) loads the matching **global and system** files too (`~/.config/mise/config.<env>.toml`, `/etc/mise/config.<env>.toml`), not only the project's — those files need no trust, so don't put `yes`, `paranoid`, or other settings a project shouldn't be able to switch on into a global `config.<env>.toml` whose name a project could select. A project can turn `auto_env` on but can't turn off an `auto_env = true` from the global or system miserc. It can't name override filenames with a directory part; override names must end in `.toml` (or be `tool-versions` for the `.tool-versions` list). Project `ignored_config_paths` entries only add — `[]` can't un-ignore inherited ones.
 
-`-E workstation` and `MISE_ENV=workstation` expand the same way, and `{{ mise_env }}` holds the expanded list. A name that isn't a set is a plain environment (`env = ["workstation", "ci"]` works). Sets expand **one level** (a set can't contain a set); an environment listed twice keeps its first position. A project `.miserc.toml` can't define a set named like a system/global set or an environment those select. `mise bootstrap -E workstation --save-env` writes the selection into `miserc.local.toml` (see [bootstrap](bootstrap.md#bootstrap-configuration)).
+`-E workstation` and `MISE_ENV=workstation` expand the same way, and `{{ mise_env }}` holds the expanded list. A name that isn't a set is a plain environment (`env = ["workstation", "ci"]` works). Sets expand **one level** (a set can't contain a set); an environment listed twice keeps its first position. A project `.miserc.toml` can't define a set named like a system/global set or an environment those select. `mise bootstrap -E workstation --save-env` writes the selection into `miserc.local.toml` (see bootstrap (`mise-tools` skill, `references/bootstrap.md`)).
 
 Only **eight** settings are `.miserc`-settable:
 
@@ -278,7 +278,7 @@ DATABASE_URL = { required = true }
 DATABASE_URL = { required = "Set postgres connection string" }
 
 # Redacted — hidden from output
-API_KEY = { value = "secret_key_here", redact = true }
+API_KEY = { required = "Set it in mise.local.toml", redact = true }
 
 # Opt a value OUT of a matching redactions pattern
 TEST_TOKEN = { value = "not-sensitive", redact = false }
@@ -333,8 +333,7 @@ The `age` tool is **not** required — support is built into mise. Defaults to y
 
 ```bash
 mise settings set experimental=true
-mise set --age-encrypt DB_PASSWORD=supersecret
-mise set --age-encrypt --prompt DB_PASSWORD   # keeps it out of shell history
+mise set --age-encrypt --prompt DB_PASSWORD   # prompts, so the value stays out of shell history
 ```
 
 Flags: `--age-encrypt`, `--age-recipient <KEY>` (repeatable), `--age-ssh-recipient <PATH|KEY>` (repeatable), `--age-key-file <PATH>`, `--no-redact`.

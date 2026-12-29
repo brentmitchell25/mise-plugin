@@ -5,7 +5,7 @@
 - [When to Use This](#when-to-use-this)
 - [Layout](#layout)
 - [Global Default](#global-default)
-- [The gh Token Script](#the-gh-token-script)
+- [One gh Login per Tree](#one-gh-login-per-tree)
 - [Override Trees](#override-trees)
 - [Two `_.source` Scripts in One Tree](#two-_source-scripts-in-one-tree)
 - [Git Identity (`includeIf`)](#git-identity-includeif)
@@ -19,17 +19,18 @@
 
 ### When to Use This
 
-Use this recipe when one machine holds work for more than one account, such as personal and work GitHub accounts, two npm registries, or two Claude Code logins, and each directory tree should use its own account automatically. mise sets the GitHub token, npm user config, and Claude Code config directory per tree. git's own `includeIf` handles commit identity, and an `identity` task checks that both agree.
+Use this recipe when one machine holds work for more than one account, such as personal and work GitHub accounts, two npm registries, or two Claude Code logins, and each directory tree should use its own account automatically. mise points gh, npm, and Claude Code at a separate config directory or file per tree, and each tool keeps its own login there. No credential passes through mise or the environment. git's own `includeIf` handles commit identity, and an `identity` task checks that both agree.
 
-Verified on mise 2026.10.25 with gh 2.103.3, git 2.56.0, npm 11.20.0, and pnpm 12.17.0.
+Verified on mise 2026.10.25 with git 2.56.0, npm 11.20.0, and pnpm 12.17.0. The `GH_CONFIG_DIR` behavior was checked in the gh 2.108.0 source.
 
 ### Layout
 
 ```text
 ~/.config/mise/config.toml          # default identity for every directory
-~/.config/mise/scripts/gh-token.sh  # exports GH_TOKEN/GITHUB_TOKEN for $EXPECTED_GH_USER
+~/.config/gh                        # default gh login
+~/.config/gh-work                   # gh login for the work tree
 ~/.config/mise/tasks/identity       # reports and verifies the identity in effect
-~/work/mise.toml                    # override tree: work account, own .npmrc, own Claude config
+~/work/mise.toml                    # override tree: work account, own gh, npm, and Claude config
 ~/work/.npmrc
 ~/personal/mise.toml                # optional: restates the default and adds its own .npmrc
 ~/.gitconfig                        # includeIf rules: git's side of the same split
@@ -48,37 +49,24 @@ gh = "latest"
 # Declares the identity for every directory without its own override.
 EXPECTED_GIT_EMAIL = "you@example.com"
 EXPECTED_GH_USER = "personal-user"
-# Source the token script once, here. tools = true defers it until gh is on PATH.
-_.source = { path = "{{ env.HOME }}/.config/mise/scripts/gh-token.sh", tools = true, redact = true }
 ```
 
-- **`EXPECTED_*`**: these are plain variables. The token script reads `EXPECTED_GH_USER`, and the `identity` task compares both against what git and gh actually use.
-- **`tools = true`**: runs the script after mise has resolved tools, so `gh` is on `PATH`. It also runs after **every** plain `[env]` entry from **every** config file. The global script therefore sees an override tree's `EXPECTED_GH_USER` (verified), and trees only need to set the variable.
-- **`redact = true`**: marks every variable the script exports as sensitive, so the token is masked in task output and listed by `mise env --redacted`.
+- **`EXPECTED_*`**: these are plain variables. The `identity` task compares both against what git and gh actually use.
+- gh, npm, and Claude Code use their own default locations here, so nothing else is needed.
 
-### The gh Token Script
+### One gh Login per Tree
+
+`GH_CONFIG_DIR` moves gh's config, including which account is active, to another directory. Set it in the override tree and log in once from there:
 
 ```bash
-# ~/.config/mise/scripts/gh-token.sh — sourced by mise (bash --norc); the shebang is ignored.
-# Exports the token of $EXPECTED_GH_USER from gh's keyring. Never writes it to disk.
-# Non-fatal: if that account isn't logged in, nothing is exported and gh falls back to
-# its active account (`mise run identity` shows which account is in effect).
-if [ -n "${EXPECTED_GH_USER:-}" ]; then
-  _gh_tok=$(gh auth token --user "$EXPECTED_GH_USER" 2>/dev/null)
-else
-  _gh_tok=$(gh auth token 2>/dev/null)
-fi
-if [ -n "${_gh_tok:-}" ]; then
-  export GH_TOKEN="$_gh_tok"      # gh itself uses this account
-  export GITHUB_TOKEN="$_gh_tok"  # .npmrc, terraform's github provider, and similar read this one
-fi
-unset _gh_tok
+cd ~/work && gh auth login     # writes to ~/.config/gh-work
+gh auth status                 # shows the account this tree uses
 ```
 
-- **Why a token:** `gh auth switch` changes one active account shared by every shell. A `GH_TOKEN` in the environment takes precedence over the active account, so each tree keeps its own account and nothing needs switching.
-- **Inherited tokens:** `gh auth token --user X` returns X's stored token even when `GH_TOKEN` is already set (verified). The script still works in a process that inherited another tree's token.
-- **Re-authenticating:** while either variable is set, `gh auth login` and `gh auth switch` refuse to run ("The value of the GH_TOKEN environment variable is being used…"). `GITHUB_TOKEN` alone also blocks them, so clear both: `env -u GH_TOKEN -u GITHUB_TOKEN gh auth login`.
-- **Cost:** the script runs every time mise computes the environment, so keep it fast. See [cost](#ai-agent-shells-ignore-the-tree-after-cd).
+- **Why not `gh auth switch`:** it changes one active account shared by every shell. A config directory per tree keeps each tree on its own account, and nothing needs switching.
+- **Credentials stay in gh.** gh looks up the credential for the active user of its own config directory. Don't export it into `[env]`: every process started in the tree would then see it.
+- **An exported GitHub token wins.** If `GH_TOKEN` or `GITHUB_TOKEN` is set in the shell, gh uses it instead of the tree's login. Remove the export from your shell profile.
+- **git over HTTPS:** run `gh auth setup-git` once so git asks gh for credentials. gh then answers for the `GH_CONFIG_DIR` in effect, which a system `git` sees only in a fully activated shell. SSH remotes with a key per identity avoid that dependency.
 
 ### Override Trees
 
@@ -87,17 +75,16 @@ unset _gh_tok
 [env]
 EXPECTED_GIT_EMAIL = "you@work.example.com"
 EXPECTED_GH_USER = "work-user"
+GH_CONFIG_DIR = "{{ env.HOME }}/.config/gh-work"
 NPM_CONFIG_USERCONFIG = "{{ config_root }}/.npmrc"
 CLAUDE_CONFIG_DIR = "{{ env.HOME }}/.claude-work"
 ```
-
-No `_.source` is needed here. The global script is deferred by `tools = true`, so it already reads `work-user`. If the tree sources `gh-token.sh` again, the script runs twice per environment computation. That makes two `gh auth token` calls, doubling the script's cost on every shimmed call. Source it in a tree only when that tree must work without the global config, and then not globally as well.
 
 A tree that matches the default can still restate it (`~/personal/mise.toml`). That's useful when the tree needs its own `.npmrc`, or when you want `identity` to show the expectation explicitly.
 
 ### Two `_.source` Scripts in One Tree
 
-A tree sometimes needs a second, different script, such as one that reads a publish token from the OS keychain. Two `_.source` keys in one `[env]` table are invalid TOML:
+A tree sometimes needs a second, different script, such as one that sets up a proxy next to one that sets build flags. Two `_.source` keys in one `[env]` table are invalid TOML:
 
 ```text
 × Invalid TOML in config file
@@ -111,9 +98,9 @@ mise then rejects the **whole file**: `mise env` exits 1, and every shimmed comm
 ```toml
 # A: one [env] table; an array whose items are directive tables
 [env]
-PUBLISH_KEYCHAIN_SERVICE = "work-publish"
+PROXY_PROFILE = "work"
 _.source = [
-  { path = "{{ env.HOME }}/.config/mise/scripts/publish-creds.sh", redact = true },
+  { path = "{{ env.HOME }}/.config/mise/scripts/proxy.sh", redact = true },
   { path = "{{ env.HOME }}/.config/mise/scripts/other.sh", tools = true, redact = true },
 ]
 ```
@@ -121,8 +108,8 @@ _.source = [
 ```toml
 # B: [[env]] blocks, resolved in order (the whole file must use [[env]])
 [[env]]
-PUBLISH_KEYCHAIN_SERVICE = "work-publish"
-_.source = { path = "{{ env.HOME }}/.config/mise/scripts/publish-creds.sh", redact = true }
+PROXY_PROFILE = "work"
+_.source = { path = "{{ env.HOME }}/.config/mise/scripts/proxy.sh", redact = true }
 
 [[env]]
 _.source = { path = "{{ env.HOME }}/.config/mise/scripts/other.sh", tools = true, redact = true }
@@ -168,12 +155,11 @@ Commit identity belongs in git config, not mise. Every git client honors it, inc
 `NPM_CONFIG_USERCONFIG` replaces `~/.npmrc` as the **user** config. npm 11.20.0 and pnpm 12.17.0 both read the registry from the file it names (verified). Other clients may not, so check yours.
 
 ```ini
-# ~/work/.npmrc. Keep secrets out of it: npm expands ${VAR} from the environment.
+# ~/work/.npmrc
 registry=https://npm.work.example.com/
-//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
 ```
 
-With the token script, `${GITHUB_TOKEN}` resolves to the tree's GitHub account, and no credential is written to disk. A project-level `.npmrc` inside a repo still applies on top.
+Run `npm login` once inside the tree. npm saves the login to the file `NPM_CONFIG_USERCONFIG` names, so keep that file out of git and out of tracked dotfiles. A project-level `.npmrc` inside a repo still applies on top.
 
 ### Claude Code Config Dir per Tree
 
@@ -214,12 +200,8 @@ else
   echo "git email   skipped: not a repository (gitdir: rules don't apply here)"
 fi
 
-# gh: a GH_TOKEN in the environment wins over the keyring's active account
-if [ -n "${GH_TOKEN:-}" ]; then
-  echo "gh token    GH_TOKEN (pinned by mise)"
-else
-  echo "gh token    keyring active account (shared by every shell)"
-fi
+# gh: each tree has its own config directory
+echo "gh config   ${GH_CONFIG_DIR:-default}"
 if [ "${usage_no_net:-false}" != "true" ]; then
   login=$(gh api user --jq .login 2>/dev/null || true)
   echo "gh account  ${login:-<gh api call failed>}"
@@ -252,7 +234,7 @@ Save it as `~/.config/mise/tasks/identity`, make it executable, and run `mise ru
 - **The env is frozen at the start directory.** Variables come from the start directory's environment, and a later `cd ~/work` never runs `hook-env`, so the tree's `mise.toml` never applies.
 - **Shims are bypassed.** The snapshot's `PATH` lists tool install dirs **ahead of** the shims dir, so even the shims don't run.
 
-The same steps reproduced in isolation: a command after `cd` into an override tree still saw the start tree's token.
+The same steps reproduced in isolation: a command after `cd` into an override tree still saw the start tree's values.
 
 **Fix (recommended): run `mise hook-env` before every command.** This is mise's documented Claude Code setup (the "Coding agents" docs page, mise 2026.11.7, tested upstream). Claude Code sources the file named by `$CLAUDE_ENV_FILE` before each Bash command, and only `SessionStart`, `Setup`, `CwdChanged`, and `FileChanged` hooks can write to it. Add to `~/.claude/settings.json` (or a project's `.claude/settings.json`):
 
@@ -273,7 +255,7 @@ The same steps reproduced in isolation: a command after `cd` into an override tr
 }
 ```
 
-- The appended line `eval "$(mise hook-env -s bash)"` (use `-s zsh` if Claude Code runs zsh) runs before **every** command, so it follows `cd`: the next command after `cd ~/work` gets the work tree's `[env]` and tools, and leaving the tree removes them. Unlike shims, the values are real shell variables — `echo $GH_TOKEN` and non-mise binaries (system `git`, `curl`) see them. In a non-interactive bash with no `mise activate`, running `hook-env` in tree A, then `cd` to tree B (still A's values), then `hook-env` again switched to B's values, and `hook-env` after `cd /` unset them (verified on mise 2026.11.13 — a simulation, not a live Claude Code session).
+- The appended line `eval "$(mise hook-env -s bash)"` (use `-s zsh` if Claude Code runs zsh) runs before **every** command, so it follows `cd`: the next command after `cd ~/work` gets the work tree's `[env]` and tools, and leaving the tree removes them. Unlike shims, the values are real shell variables — `echo $GH_CONFIG_DIR` and non-mise binaries (system `git`, `curl`) see them. In a non-interactive bash with no `mise activate`, running `hook-env` in tree A, then `cd` to tree B (still A's values), then `hook-env` again switched to B's values, and `hook-env` after `cd /` unset them (verified on mise 2026.11.13 — a simulation, not a live Claude Code session).
 - It does **not** refresh mid-command: in `cd sub && node --version`, `node` is still the parent tree's. When nothing changed since the last command, `hook-env` prints nothing and costs a few milliseconds.
 - The line must find `mise`. If `~/.local/bin` isn't on the agent shell's PATH, write the absolute path: `eval "$(~/.local/bin/mise hook-env -s bash)"`.
 - For a **fixed** environment for the whole session instead, write `mise env -s bash >> "$CLAUDE_ENV_FILE"` once — evaluated in the start directory, it does not follow `cd`.
@@ -291,10 +273,10 @@ else
 fi
 ```
 
-Each shim resolves the tool **and** the `[env]` of its current directory for that one process. `gh` run in `~/work` gets the work token, and in `~` the default (verified). Use the same pattern with `mise activate bash --shims` in `~/.bashrc`.
+Each shim resolves the tool **and** the `[env]` of its current directory for that one process. `gh` run in `~/work` uses the work login, and in `~` the default. Use the same pattern with `mise activate bash --shims` in `~/.bashrc`.
 
-- **Only shimmed tools see the values.** `echo $GH_TOKEN` in the agent shell prints nothing. mise tools and `mise run`/`mise x` get the tree's env, but non-mise binaries (system `git`, `curl`) don't. That is why git identity lives in `includeIf`.
-- **Cost:** every shimmed call recomputes the environment and runs every `_.source` script. A bare shim adds tens of milliseconds. A script that shells out, such as `gh auth token`, typically adds more than 100 ms per call, and a second copy of it adds the same again. Source each script once, and time a shimmed command (`time gh --version`) after changing `[env]`.
+- **Only shimmed tools see the values.** `echo $GH_CONFIG_DIR` in the agent shell prints nothing. mise tools and `mise run`/`mise x` get the tree's env, but non-mise binaries (system `git`, `curl`) don't. That is why git identity lives in `includeIf`.
+- **Cost:** every shimmed call recomputes the environment and runs every `_.source` script. A bare shim adds tens of milliseconds. A script that shells out to another CLI can add more than 100 ms per call, and a second copy of it adds the same again. Source each script once, and time a shimmed command (`time gh --version`) after changing `[env]`.
 - **`env_cache` does not help.** The cache only works with a session key that full `mise activate` or `mise exec` puts in the environment, and `activate --shims` doesn't. With `env_cache` and `env_cache_redacted` both on, three shim calls still ran the script three times (verified).
 - **Restart the agent session** after editing the rc file. The snapshot is taken once at start, and a session started before the edit keeps full activation.
 - **IDE terminals.** Claude Code's docs say IDE extensions also set `CLAUDECODE` in their integrated terminals, so those terminals get shims-only activation too. Start `claude` there with `mise x -- claude` so it picks up the tree's `CLAUDE_CONFIG_DIR`.
@@ -302,12 +284,13 @@ Each shim resolves the tool **and** the `[env]` of its current directory for tha
 
 ### Checklist
 
-- Define `EXPECTED_*` in the global config and in each override tree, and source `gh-token.sh` once, globally, with `tools = true, redact = true`
+- Define `EXPECTED_*` in the global config and in each override tree, and set `GH_CONFIG_DIR` in each override tree
+- Run `gh auth login` and `npm login` once inside each override tree
 - Run `mise trust` on each tree's `mise.toml`
 - Give a tree that needs two scripts one array of directive tables, or convert the file to `[[env]]`. Never write two `_.source` keys in one table
 - Keep `[env]`/`[[env]]` above the first `[tasks.*]` header
 - Route commit identity with `includeIf "gitdir:…"` plus `hasconfig:remote.*.url:` rules, with personal exceptions last
-- Use `NPM_CONFIG_USERCONFIG = "{{ config_root }}/.npmrc"` for a per-tree npm/pnpm user config, with tokens referenced as `${GITHUB_TOKEN}`
+- Use `NPM_CONFIG_USERCONFIG = "{{ config_root }}/.npmrc"` for a per-tree npm/pnpm user config
 - Use `CLAUDE_CONFIG_DIR` for a per-tree Claude Code login. It is read when `claude` starts
 - In Claude Code, add the `SessionStart` hook that appends `eval "$(mise hook-env -s bash)"` to `$CLAUDE_ENV_FILE`; for agents without such a hook, use `mise activate <shell> --shims` when `CLAUDECODE` is set. Restart agent sessions afterwards
 - Check any directory with `mise run identity --strict`
