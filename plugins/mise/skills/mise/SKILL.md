@@ -163,7 +163,7 @@ These apply to most requests. **Before you write or review config, a script, or 
 - Set `description` for discoverability
 - Use `sources`/`outputs` for freshness; add `cache = { enabled = true }` (experimental) to restore outputs and replay logs
 - Use `outputs = []` for lint/test/typecheck tasks that produce no files
-- Use `depends` for task ordering; structured `depends` to pass args/env; `optional = true` for globs that may match nothing
+- Use `depends` for task ordering; structured `depends` to give them args/env; `optional = true` for globs that may match nothing
 - Use `confirm` for destructive operations
 - Use `lock = "<resource>"` for tasks that share a database, simulator, or port across worktrees and parallel `mise run`s, instead of hand-rolled lockfiles or `flock`; `lock = true` serializes one task per repo
 - Tag tasks (`tags = ["lint"]`) and select them with `mise run --tag lint` instead of maintaining wildcard-name conventions or aggregate tasks; depend on them with `depends = [{ tag = "lint" }]` instead of listing every lint task
@@ -176,7 +176,7 @@ These apply to most requests. **Before you write or review config, a script, or 
 - Prefer aqua backend for security (cosign/SLSA/attestation verification, all native)
 - Use `env._.file`/`env._.path` instead of the deprecated top-level `env_file`/`dotenv`/`env_path`
 - Redact sensitive values with `redact = true`; use fnox, SOPS, or direct-age for secrets
-- Use shims in `.zprofile`/`.bash_profile` and PATH activation in `.zshrc`/`.bashrc`. For Claude Code, add mise's `SessionStart` hook that appends `eval "$(mise hook-env -s bash)"` to `$CLAUDE_ENV_FILE`, so every agent command follows `cd` into a tree's tools and `[env]`; fall back to `mise activate <shell> --shims` for agents without such a hook (agent shells (`mise-tools` skill, `references/per-tree-identity.md`))
+- Use shims in `.zprofile`/`.bash_profile` and PATH activation in `.zshrc`/`.bashrc`. For Claude Code, add mise's `SessionStart` hook, which runs `mise hook-env` through `$CLAUDE_ENV_FILE`, so every agent command follows `cd` into a tree's tools and `[env]`; fall back to `mise activate <shell> --shims` for agents without such a hook (agent shells (`mise-tools` skill, `references/per-tree-identity.md`))
 - Use `[tool_alias]` (not deprecated `[alias]`)
 - Pin tool versions with `mise.lock`; prefer **`[tool_config] locked = true`** for config-root scope over the invocation-wide `locked` setting
 - Remember `minimum_release_age` is **already on at 24h** by default for **every** backend (2026.10.15); raise it (e.g. `"7d"`) to harden, or set `"0s"` to opt out — don't assume unset means off
@@ -223,7 +223,7 @@ flag "-f --force" help="Skip confirmation"
 flag "--dry-run" help="Preview only"
 '''
 env = { DEPLOY_TIMESTAMP = "{{now()}}" }
-pass_through_env = ["DEPLOY_TOKEN"]
+pass_through_env = ["DEPLOY_REGION"]
 tools = { node = "22" }
 sources = ["dist/**/*"]
 timeout = "5m"
@@ -285,7 +285,7 @@ minimum_release_age = "7d"
 
 [tools]
 node = "22"
-python = { version = "3.12", postinstall = "pip install -r requirements.txt" }
+python = { version = "3.12", postinstall = "python --version" }
 "aqua:BurntSushi/ripgrep" = "latest"
 "npm:prettier" = "latest"
 

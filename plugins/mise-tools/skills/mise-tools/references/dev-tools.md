@@ -388,7 +388,7 @@ sources = { my-zensical-theme = { index = "private" } }
 
 > A `with`/`expose` requirement pinned to an exact version **narrows the locked Python range** to what that release supports, so the tool may need a newer interpreter than it declares. Guard with a marker: `"legacy==1.0.0; python_version < '3.12'"`.
 
-**Settings:** `pypi.registry_url`, `pypi.uvx` (`pipx.registry_url` / `pipx.uvx` are compatibility aliases), **`pypi.keyring_provider`** (unset = disabled \| `"disabled"` \| `"subprocess"`, env `MISE_PYPI_KEYRING_PROVIDER`, 2026.10.16 — when the index URL names a user but no password, mise runs `keyring get <url> <user>` for listing/locking and sets `UV_KEYRING_PROVIDER=subprocess`). The legacy names `uvx`/`uvx_args` control **uv** installation — they do not mean mise runs the `uvx` command.
+**Settings:** `pypi.registry_url`, `pypi.uvx` (`pipx.registry_url` / `pipx.uvx` are compatibility aliases), **`pypi.keyring_provider`** (unset = disabled \| `"disabled"` \| `"subprocess"`, env `MISE_PYPI_KEYRING_PROVIDER`, 2026.10.16 — when the index URL names a user but no password, mise asks the system keyring for it when listing/locking and sets `UV_KEYRING_PROVIDER=subprocess`). The legacy names `uvx`/`uvx_args` control **uv** installation — they do not mean mise runs the `uvx` command.
 
 Honors `minimum_release_age` via uv `--exclude-newer` (needs uv ≥ 0.2.22) or pip `--uploaded-prior-to`; PEP 691 JSON indexes give release dates on private indexes (2026.10.9). Simple-only indexes need `data-requires-python`. **`mise upgrade python` reinstalls every PyPI tool automatically** (2026.10.12), and on Unix version-only installs survive patch upgrades via the minor-version path — only graph-locked installs, or minor changes made outside `mise upgrade`, need `mise install --force pypi:black`.
 
@@ -533,9 +533,9 @@ additional_asset_patterns = ["ollama-linux-amd64-rocm.tgz"]
 
 **Asset autodetection** scores OS compatibility, arch compatibility, libc variant (gnu/musl on Linux, msvc on Windows), archive-format preference, and build type (avoiding debug/test builds). `.exe` assets are preferred on Windows; OS package/installer assets (`.apk`, `.deb`, `.rpm`, DMG/PKG, MSI/MSIX/AppX) are skipped (an explicit `asset_pattern` that picks an `.msi` unpacks it like the [HTTP backend](#http-backend), 2026.12.6); `linux-musl` is a fallback for Android/Termux.
 
-**GitHub token priority:** `MISE_GITHUB_ENTERPRISE_TOKEN` (non-github.com hosts) → `MISE_GITHUB_TOKEN` / `GITHUB_API_TOKEN` / `GITHUB_TOKEN` → `github.credential_command` → native OAuth → `github_tokens.toml` → gh `hosts.yml` → `git credential fill`. Since **2026.10.19** tokens are sent **only to the API origin** (GitHub API hosts or the configured `api_url`); list GitHub Enterprise hosts in **`github.enterprise_hosts`** (global-only, `MISE_GITHUB_ENTERPRISE_HOSTS`, https only) to send the token to their `/api/v3`. For GHE data residency, key tokens by `<name>.ghe.com`. `credential_command` gets the host in the `MISE_CREDENTIAL_HOST` variable. A `credential_command` runs without shims, with `GIT_TERMINAL_PROMPT=0`, at most once per host.
+**GitHub token priority:** `MISE_GITHUB_ENTERPRISE_TOKEN` (non-github.com hosts) → `MISE_GITHUB_TOKEN` / `GITHUB_API_TOKEN` / `GITHUB_TOKEN` → `github.credential_command` → native OAuth → `github_tokens.toml` → the gh CLI's stored login → git's credential store. Since **2026.10.19** tokens are sent **only to the API origin** (GitHub API hosts or the configured `api_url`); list GitHub Enterprise hosts in **`github.enterprise_hosts`** (global-only, `MISE_GITHUB_ENTERPRISE_HOSTS`, https only) to send the token to their `/api/v3`. For GHE data residency, key tokens by `<name>.ghe.com`. `credential_command` gets the host in the `MISE_CREDENTIAL_HOST` variable. A `credential_command` runs without shims, with `GIT_TERMINAL_PROMPT=0`, at most once per host.
 
-**Auth settings:** `github.credential_command`, `github.gh_cli_tokens` (default `true`), `github.github_attestations`, `github.slsa`, `github.use_git_credentials` (default `false`), `github.enterprise_hosts`. OAuth device-flow: `github.oauth_client_id`, `github.oauth_api_url`, `github.oauth_auth_url`, `github.oauth_export_env` (default `GITHUB_TOKEN`), `github.oauth_open_browser`, `github.oauth_scopes`, `github.oauth_copy_code` (2026.10.9), `github.oauth_cache_get` + `github.oauth_cache_set` (global-only, both required — external token cache commands, 2026.10.9), `github.oauth_cache_secure_enclave` (macOS Touch ID, global-only, 2026.10.10). Env: `MISE_GITHUB_TOKEN`. Debug with `mise token github [--unmask] [--oauth [--refresh] [--raw]]`, `mise token gitlab <host>`, `mise token forgejo`.
+**Auth settings:** `github.credential_command`, `github.gh_cli_tokens` (default `true`), `github.github_attestations`, `github.slsa`, `github.use_git_credentials` (default `false`), `github.enterprise_hosts`. OAuth device-flow: `github.oauth_client_id`, `github.oauth_api_url`, `github.oauth_auth_url`, `github.oauth_export_env` (default `GITHUB_TOKEN`), `github.oauth_open_browser`, `github.oauth_scopes`, `github.oauth_copy_code` (2026.10.9), `github.oauth_cache_get` + `github.oauth_cache_set` (global-only, both required — external token cache commands, 2026.10.9), `github.oauth_cache_secure_enclave` (macOS Touch ID, global-only, 2026.10.10). Env: `MISE_GITHUB_TOKEN`. To see which source supplied a host's token, run `mise token github`, `mise token gitlab <host>`, or `mise token forgejo`; the value is masked.
 
 #### GitLab / Forgejo Backends
 
@@ -546,9 +546,9 @@ Same forge option surface as GitHub (`asset_pattern`, `additional_asset_patterns
 "forgejo:user/repo" = "latest"  # Defaults to Codeberg
 ```
 
-**GitLab auth order:** `MISE_GITLAB_ENTERPRISE_TOKEN` → `MISE_GITLAB_TOKEN` → `GITLAB_TOKEN` → credential_command → `gitlab_tokens.toml` → `glab` CLI → git credential fill. Settings: `gitlab.glab_cli_tokens` (default `true`), `gitlab.use_git_credentials` (default `false`).
+**GitLab auth order:** `MISE_GITLAB_ENTERPRISE_TOKEN` → `MISE_GITLAB_TOKEN` → `GITLAB_TOKEN` → credential_command → `gitlab_tokens.toml` → the `glab` CLI → git's credential store. Settings: `gitlab.glab_cli_tokens` (default `true`), `gitlab.use_git_credentials` (default `false`).
 
-**Forgejo auth order:** `MISE_FORGEJO_ENTERPRISE_TOKEN` → `MISE_FORGEJO_TOKEN` → `FORGEJO_TOKEN` → credential_command → `forgejo_tokens.toml` → `fj` CLI → git credential fill. Settings: `forgejo.fj_cli_tokens` (default `true`), `forgejo.use_git_credentials`, `forgejo.credential_command`.
+**Forgejo auth order:** `MISE_FORGEJO_ENTERPRISE_TOKEN` → `MISE_FORGEJO_TOKEN` → `FORGEJO_TOKEN` → credential_command → `forgejo_tokens.toml` → the `fj` CLI → git's credential store. Settings: `forgejo.fj_cli_tokens` (default `true`), `forgejo.use_git_credentials`, `forgejo.credential_command`.
 
 A `credential_command` runs in the configured default inline shell and receives `MISE_CREDENTIAL_HOST` and `MISE_CREDENTIAL_PROVIDER`. The legacy single positional hostname argument warns from **2026.11.0** and is removed in **2027.11.0**. For security, `*.credential_command` is **global-config-only** — it is stripped from project/local `mise.toml`.
 
@@ -637,7 +637,7 @@ bin_path = "bin"
 
 **Options:** `url` (required), `endpoint`, `region`, `checksum`, `size`, `bin`, `rename_exe`, `bin_path`, `format`, `strip_components`, `platforms`, `version_list_url`, `version_json_path`, `version_expr`, `version_prefix` (also usable as an S3 key prefix for object-listing discovery), `version_regex`.
 
-**Auth:** AWS SDK default chain (env vars → `~/.aws/credentials` → IAM roles). **Safe mode refuses every S3 request.** `bin` also applies to archives. **Not supported:** `checksum_url`, `checksum_expr`, `headers`, `headers_forward`, `shared_extraction`, `windows_script_interpreter`, `version_order`. A manifest (`version_list_url`) wins over object listing; listing is alphabetical (`1.9.0` sorts after `1.10.0`); default `version_regex` is `([0-9]+\.[0-9]+\.[0-9]+)`; `prerelease` is supported.
+**Auth:** AWS SDK default chain (environment, then the AWS config files, then IAM roles). **Safe mode refuses every S3 request.** `bin` also applies to archives. **Not supported:** `checksum_url`, `checksum_expr`, `headers`, `headers_forward`, `shared_extraction`, `windows_script_interpreter`, `version_order`. A manifest (`version_list_url`) wins over object listing; listing is alphabetical (`1.9.0` sorts after `1.10.0`); default `version_regex` is `([0-9]+\.[0-9]+\.[0-9]+)`; `prerelease` is supported.
 
 #### Cargo Backend
 
@@ -898,7 +898,7 @@ bin = "python"
 chmod +x ./bin/py && ./bin/py --version
 ```
 
-Fields sit at the **top level** — a stub is a tool declaration, not a whole `mise.toml`, so do **not** wrap them in `[tools]`. `tool`, `version` (default `latest`), `bin` (default the stub filename), `os`, and `install_env` control the stub; other keys pass to the selected backend. Omitting `tool` makes a top-level or platform-specific `url` select the HTTP backend; otherwise the **filename** is used as the tool name. A stub requires `mise` on PATH unless generated with the optional bootstrap wrapper (`--bootstrap`). A Windows `.cmd` launcher is generated beside it, and executed stubs are tracked in `~/.local/state/mise/tracked-stubs` so `mise prune` keeps their versions.
+Fields sit at the **top level** — a stub is a tool declaration, not a whole `mise.toml`, so do **not** wrap them in `[tools]`. `tool`, `version` (default `latest`), `bin` (default the stub filename), `os`, and `install_env` control the stub; other keys go to the selected backend. Omitting `tool` makes a top-level or platform-specific `url` select the HTTP backend; otherwise the **filename** is used as the tool name. A stub requires `mise` on PATH unless generated with the optional bootstrap wrapper (`--bootstrap`). A Windows `.cmd` launcher is generated beside it, and executed stubs are tracked in `~/.local/state/mise/tracked-stubs` so `mise prune` keeps their versions.
 
 > 🔴 **Stub locking moved to `mise.lock` (2026.9.13, breaking).** An embedded `[lock]` section in a stub is now **ignored and removed**. `mise generate tool-stub ./bin/node --lock [--version 26]` writes lock data to the `mise.lock` of the **nearest project config above the stub** (it fails if there is none) and lists the stub under a top-level `tool-stubs = ["bin/node"]` array. The stub keeps its fuzzy request; `mise lock --bump` re-resolves stubs and prunes deleted ones. In locked mode a stub with no entry for the current platform is rejected.
 
@@ -917,13 +917,7 @@ Three activation methods:
 2. **Shims** (`mise activate --shims`) — tiny intercepting executables
 3. **Explicit** (`mise exec`, `mise run`, `mise en`)
 
-```bash
-# Shim mode (non-interactive shells — .bash_profile/.zprofile)
-eval "$(mise activate zsh --shims)"
-
-# PATH mode (interactive shells — .bashrc/.zshrc)
-eval "$(mise activate zsh)"
-```
+`mise activate --help` prints the line to add for each shell. Add it to your interactive startup file (`.bashrc`/`.zshrc`) for PATH mode. For shim mode, add the same line with `--shims` to your login profile (`.bash_profile`/`.zprofile`).
 
 **Best practice:** Use both — shims in your login profile for non-interactive/GUI processes, PATH activation in your rc file for interactive shells.
 
@@ -1023,7 +1017,7 @@ mise completion zsh > /usr/local/share/zsh/site-functions/_mise
 # fish
 mise completion fish > ~/.config/fish/completions/mise.fish
 # powershell
-mise completion powershell | Out-String | Invoke-Expression
+mise completion powershell   # prints the script; load it from $PROFILE
 # nushell (2026.10.20; `nu` also works)
 mise completion nushell --install   # then `source` the printed path in config.nu
 ```
@@ -1068,7 +1062,7 @@ mise completion zsh --tool hk --install    # manual setup without shell activati
 mise completion zsh --tool hk              # print without installing
 ```
 
-`--tool` accepts the command name (`hk`) or a backend identifier (`packslip:github.com/jdx/hk`); with `--install`, pass the executable name. Without `--tool`, `mise completion` generates completions for mise itself. mise writes the completion file but never edits your shell config, and preserves an existing file it did not create unless you pass `--force`.
+`--tool` accepts the command name (`hk`) or a backend identifier (`packslip:github.com/jdx/hk`); with `--install`, give the executable name. Without `--tool`, `mise completion` generates completions for mise itself. mise writes the completion file but never edits your shell config, and preserves an existing file it did not create unless you pass `--force`.
 
 **Man pages** declared as a static `man` resource are added to `MANPATH` while that tool version is active (in an activated shell and under `mise exec`/`run`/`env`). They live under `.mise-packslip/man` in the tool's installation; a tool installed with an older mise must be reinstalled once. Generated `exec` resources and pages derived only from a `cli-spec` are **not** installed automatically.
 
@@ -1249,7 +1243,7 @@ minimum_release_age = "1d"
 ```
 Note durations use jiff format — months are `6mo`, not `6m`. The deprecated `install_before` setting maps to this (**warning live since 2026.10.0**, removed 2027.10.0). The cutoff is also overridable per command with `--minimum-release-age` on `use`, `install`, `upgrade`, `ls-remote`, `latest`, and `lock`.
 
-> **mise itself now honors a release age (2026.9.17).** Unpinned `mise self-update`, automatic updates, update notifications, and the `curl https://mise.run | sh` installer pick the newest stable release **at least 24h old**. Precedence: `self-update --minimum-release-age <DUR>` → `self_update.minimum_release_age` (`MISE_SELF_UPDATE_MINIMUM_RELEASE_AGE`; optional, no default of its own) → `minimum_release_age` → `24h`. Because it inherits `minimum_release_age`, a `7d` tool cutoff also delays mise upgrades by 7 days. Explicit versions bypass it (`--force` does not). The installer reads env vars only (`MISE_SELF_UPDATE_MINIMUM_RELEASE_AGE` → `MISE_MINIMUM_RELEASE_AGE` → `24h`); set `MISE_VERSION` for reproducible installs. Self-update also requires a **signed packslip** for releases ≥ 2026.9.3.
+> **mise itself now honors a release age (2026.9.17).** Unpinned `mise self-update`, automatic updates, update notifications, and the install script pick the newest stable release **at least 24h old**. Precedence: `self-update --minimum-release-age <DUR>` → `self_update.minimum_release_age` (`MISE_SELF_UPDATE_MINIMUM_RELEASE_AGE`; optional, no default of its own) → `minimum_release_age` → `24h`. Because it inherits `minimum_release_age`, a `7d` tool cutoff also delays mise upgrades by 7 days. Explicit versions bypass it (`--force` does not). The installer reads env vars only (`MISE_SELF_UPDATE_MINIMUM_RELEASE_AGE` → `MISE_MINIMUM_RELEASE_AGE` → `24h`); set `MISE_VERSION` for reproducible installs. Self-update also requires a **signed packslip** for releases ≥ 2026.9.3.
 
 > 🔴 **There IS a built-in 24h default — the setting being "unset" does not mean "off."** This is a subtle trap. `mise settings get minimum_release_age` reports *not set* and the JSON schema carries **no `default`**, because `settings.toml` declares `default_docs = "24h"` (a docs-display value) rather than `default`. But mise's source defines `DEFAULT_MINIMUM_RELEASE_AGE = "24h"` and applies it whenever the setting is unset — and since **2026.10.15 it covers every backend** (previously only timestamp-reporting ones). More backends now report dates: conda, aqua `github_tag` packages, core dotnet/deno/erlang/python/ruby/rust, dart/flutter, http via `version_date_expr`, and vfox plugins that return `created_at`. A tool whose **only** version is under 24h old resolves to "no versions found".
 >
@@ -1327,7 +1321,7 @@ git_credentials = true
 | Key | Type | Default | Notes |
 |-----|------|---------|-------|
 | `command` | string | — | Prints the secret; runs once per host per process in the default inline shell with `MISE_CREDENTIAL_HOST` and `MISE_CREDENTIAL_PROVIDER=http` |
-| `git_credentials` | bool | `false` | Use `git credential fill` when `command` is unset or prints nothing |
+| `git_credentials` | bool | `false` | Ask git's credential store when `command` is unset or prints nothing |
 | `scheme` | `"bearer"` \| `"basic"` | `bearer` for `command`, `basic` for `git_credentials` | |
 | `username` | string | — | With `basic` + `command`, the command prints only the password; without it, `user:password` |
 
@@ -1493,7 +1487,7 @@ mise cache task <task>      # Inspect a task's cached artifacts
 mise sync node --nvm        # Import versions from nvm
 mise sync python --uv       # Import versions from uv
 mise sync ruby --brew       # Import versions from brew
-mise token github           # Show resolved host token (--unmask to reveal)
+mise token github           # Show which source supplies the host token (masked)
 mise generate install-script -w ./bin/mise  # Self-contained install script for CI
                             # renamed from `mise generate bootstrap` in 2026.8.11;
                             # old spelling is a hidden alias, removed 2027.9.0

@@ -135,20 +135,22 @@ The repository holds two plugins, each a pure skill with no commands, hooks, or 
 
 ## Installation
 
-Add the marketplace and install `mise`, which installs `mise-tools` with it (run these inside Claude Code):
+Add the marketplace and install both plugins (run these inside Claude Code):
 
 ```
 /plugin marketplace add brentmitchell25/mise-plugin
 /plugin install mise@brentmitchell25
+/plugin install mise-tools@brentmitchell25
 ```
 
 Or from the CLI:
 
 ```bash
 claude plugin install mise@brentmitchell25
+claude plugin install mise-tools@brentmitchell25
 ```
 
-Upgrading from 2.x: run `claude plugin update mise@brentmitchell25`, then `/reload-plugins`. If `mise-tools` is missing from `claude plugin list` afterwards, install it with `claude plugin install mise-tools@brentmitchell25`.
+Upgrading from 2.x: run `claude plugin update mise@brentmitchell25`, install `mise-tools` as above, then run `/reload-plugins`.
 
 ## Use Cases
 
@@ -229,7 +231,7 @@ Ask Claude: *"Set up mise.toml with node, python, and some CLI tools"*
 ```toml
 [tools]
 node = "22"
-python = { version = "3.12", postinstall = "pip install -r requirements.txt" }
+python = { version = "3.12", postinstall = "python --version" }
 "aqua:BurntSushi/ripgrep" = "latest"
 "npm:prettier" = "latest"
 "pypi:psf/black" = "latest"

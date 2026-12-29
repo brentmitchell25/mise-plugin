@@ -48,7 +48,7 @@ jobs = 8
 node = "24"
 ```
 
-It is trusted by path, never a default write target (use `--override` on `use`/`unuse`/`set`/`unset`/`settings set|add|unset`/`config get|set|explain`; conflicts with `--global`/`--path`), and **not loaded when `MISE_GLOBAL_CONFIG_FILE` is set**. Tools declared there resolve from the **global** `mise.lock` and are exempt from the project's `--locked` check. `mise config ls` shows a `Tier` column (`--json` adds `"override": true`); `mise doctor` labels these files. Unrelated to `MISE_OVERRIDE_CONFIG_FILENAMES`.
+It is trusted by path, never a default write target (use `--override` on `use`/`unuse`/`set`/`unset`/`settings set`/`settings add`/`settings unset`/`config get`/`config set`/`config explain`; conflicts with `--global`/`--path`), and **not loaded when `MISE_GLOBAL_CONFIG_FILE` is set**. Tools declared there resolve from the **global** `mise.lock` and are exempt from the project's `--locked` check. `mise config ls` shows a `Tier` column (`--json` adds `"override": true`); `mise doctor` labels these files. Unrelated to `MISE_OVERRIDE_CONFIG_FILENAMES`.
 
 **`conf.d` fragments (2026.8.7+)** work in project, global (`~/.config/mise/conf.d`), and system (`/etc/mise/conf.d`) directories. With `env_conf_d = true`, fragments named `*.<env>.toml` (plus `.local` variants) load only when that configuration environment is active, and each kind takes the same slot as the directory's other files of that kind (2026.12.4): `tools.local.toml` loads with `config.local.toml`, so it overrides `tools.toml`, `config.toml`, and `tools.development.toml` but not `tools.development.local.toml`. Without `env_conf_d`, every fragment loads alphabetically **before** the directory's own config, so `tools.toml` overrides `tools.local.toml`.
 
@@ -104,7 +104,7 @@ mise searches upward from cwd to root (stops at `MISE_CEILING_PATHS`). Merge beh
 **Useful commands:**
 ```bash
 mise cfg / mise config     # Show loaded files in precedence order (Tier column)
-mise config get|ls|set     # Read/write individual config keys (set --type infer|string|integer|float|bool|list|set)
+mise config get|ls|set     # Read/write individual config keys (--type: infer, string, integer, float, bool, list, or set)
 mise config explain [KEY] [-f FILE | -g | --system | --override] [-J]   # 2026.10.14: each key with its
                            # line + schema description; flags unknown ("did you mean") and deprecated
                            # keys; reads plain TOML, so it works on configs mise refuses to load
@@ -249,7 +249,7 @@ gpg_verify = true           # Built-in OpenPGP verification (no external gpg bin
 slsa = true                 # SLSA provenance verification
 github_attestations = true  # GitHub Artifact Attestations
 provenance_api_failures_fatal = true  # Treat provenance API failures as install errors
-netrc = true                # Honor ~/.netrc for HTTP auth (netrc_file overrides path — absolute or
+netrc = true                # Honor the netrc file for HTTP auth (netrc_file overrides path — absolute or
                             # ~/ only since 2026.11.15; a relative path is ignored with a warning)
 minimum_release_age = "7d"  # built-in default is 24h when unset (every backend since
                             # 2026.10.15); "0s" disables
@@ -559,7 +559,7 @@ Tasks automatically receive:
                           # D:\mise (v5.4.0 — one cache miss; update hardcoded %LOCALAPPDATA%\mise paths)
     # github_token: …     # leave unset on github.com: it defaults to the workflow's own token
     persist_github_token: false   # v5.1.1: token is NO LONGER exported to later steps by default
-    # github_server_token: …   # v5.6.1, GitHub Enterprise Server only (pass a repository secret)
+    # github_server_token: …   # v5.6.1, GitHub Enterprise Server only (use a repository secret)
     # cache_tasks: true   # v5.6.0, experimental: restore/save the task artifact cache (needs cache: true;
                           # reads MISE_TASK_CACHE_DIR or `mise cache path`/task-artifacts — a config-only
                           # task.cache_dir isn't detected). Also cache_tasks_key (extra key prefix) and
@@ -573,7 +573,7 @@ Tasks automatically receive:
 > 🔴 **mise-action v5 breaking changes** (verified against the GitHub API):
 > - **v5.0.0:** `minimum_release_age` defaults to **`24h`** — an unpinned run installs the newest stable mise **at least a day old** (release list from a CDN index, no API quota). Set `minimum_release_age: 0s` for v4 behavior.
 > - **v5.0.1:** a cached/existing mise binary is integrity-verified (signed checksums or the `sha256` input) before running; version switches do a full install.
-> - **v5.1.1:** the GitHub token is **no longer exported** as `MISE_GITHUB_TOKEN` to later steps. `persist_github_token: true` restores it, or pass a different (e.g. read-only) token value.
+> - **v5.1.1:** the GitHub token is **no longer exported** as `MISE_GITHUB_TOKEN` to later steps. `persist_github_token: true` restores it, or set `github_token` to a different (e.g. read-only) token.
 > - **v5.6.1:** `github_token` defaults to `${{ github.token }}` only on github.com. On GitHub Enterprise Server it is empty, and the server's token goes in `github_server_token`.
 > - **v5.6.2:** unpinned runs need mise 2025.11.11+; a failing `mise env` fails the step; the env export runs without the action's token unless `persist_github_token: true`; restored caches are verified.
 > - New outputs: `cache-hit`, `versions` (JSON of `{version, requested_version, install_path, source}` per tool), and one output per tool (`steps.mise.outputs.node`).
@@ -606,7 +606,8 @@ build-job:
       files: [mise.toml, mise.lock]
     paths: [.mise/installs/, .mise/cache/]
   before_script:
-    - apt-get update && apt-get install -y --no-install-recommends curl ca-certificates tar
+    # install curl, ca-certificates, and tar here, or use an image that has them
+    - ./bin/mise --version
   script:
     - ./bin/mise install --locked
     - ./bin/mise exec -- npm run build
@@ -644,32 +645,24 @@ COPY --from=ghcr.io/jdx/mise:2026.10.25 /usr/local/bin/mise /usr/local/bin/mise
 
 > 🔴 **Breaking (2026.9.12):** `:latest` is now the **scratch** image, not a usable base. CI and dev-container users should switch to the `debian` tag and install tools explicitly.
 
-**Generic CI bootstrap:**
+**Generic CI bootstrap:** install mise with the method for your platform from `https://mise.jdx.dev/installing-mise.html`, then:
+
 ```bash
-curl https://mise.run | sh
 mise install
 mise x -- <cmd>
-
-# Skip reinstall if already present (Docker layer caching)
-curl https://mise.run | MISE_INSTALL_SKIP_IF_EXISTS=1 sh
-
-# Reproducible: pin the version (bypasses the release-age delay)
-curl -fsSL https://mise.run | MISE_VERSION=2026.10.25 sh
-
-# Windows PowerShell (2026.10.15; PS 5.1+, no admin): installs ~\.local\bin\mise.exe + mise-shim.exe,
-# verified against SHASUMS256.txt, and adds it to the user Path
-irm https://mise.run/powershell | iex
-# from MSYS2 / Git Bash:
-powershell.exe -NoProfile -Command "irm https://mise.run/powershell | iex"
 ```
 
-Installer env vars: `MISE_VERSION`, `MISE_INSTALL_PATH`, `MISE_INSTALL_FROM_GITHUB=1` (default source is mise.jdx.dev with GitHub fallback since 2026.10.11; checksums always come from GitHub or are embedded), `MISE_INSTALL_MUSL=1`, `MISE_INSTALL_OS`, `MISE_INSTALL_ARCH`, `MISE_INSTALL_EXT` (`tar.zst`\|`tar.gz`), `MISE_INSTALL_HELP=0`; PowerShell also `MISE_INSTALL_MODIFY_PATH=0`, `MISE_INSTALL_SHIMS_PATH=1`. Install-and-activate endpoints: `https://mise.run/{zsh,bash,fish}`.
+- For Docker layer caching, set `MISE_INSTALL_SKIP_IF_EXISTS=1` for the installer, so it skips a mise that is already present.
+- For reproducible jobs, set `MISE_VERSION=2026.10.25` for the installer. A pinned version bypasses the release-age delay.
+- On Windows the PowerShell installer (2026.10.15; PS 5.1+, no admin) installs `~\.local\bin\mise.exe` and `mise-shim.exe`, checks them against `SHASUMS256.txt`, and adds the folder to the user Path. It also runs from MSYS2 and Git Bash.
 
-> **The installer now waits 24h too (2026.9.17/9.18).** `curl https://mise.run | sh` picks the newest stable release **at least 24h old at run time**. Override with `MISE_SELF_UPDATE_MINIMUM_RELEASE_AGE` (→ `MISE_MINIMUM_RELEASE_AGE` → `24h`; integer + `s|m|h|d|w`, `0s` = immediate); `MISE_VERSION` pins and bypasses it.
+Installer env vars: `MISE_VERSION`, `MISE_INSTALL_PATH`, `MISE_INSTALL_FROM_GITHUB=1` (default source is mise.jdx.dev with GitHub fallback since 2026.10.11; checksums always come from GitHub or are embedded), `MISE_INSTALL_MUSL=1`, `MISE_INSTALL_OS`, `MISE_INSTALL_ARCH`, `MISE_INSTALL_EXT` (`tar.zst`\|`tar.gz`), `MISE_INSTALL_HELP=0`; PowerShell also `MISE_INSTALL_MODIFY_PATH=0`, `MISE_INSTALL_SHIMS_PATH=1`. There are also install-and-activate variants for zsh, bash, and fish.
+
+> **The installer now waits 24h too (2026.9.17/9.18).** The install script picks the newest stable release **at least 24h old at run time**. Override with `MISE_SELF_UPDATE_MINIMUM_RELEASE_AGE` (→ `MISE_MINIMUM_RELEASE_AGE` → `24h`; integer + `s|m|h|d|w`, `0s` = immediate); `MISE_VERSION` pins and bypasses it.
 
 Or `mise generate install-script -l -w ./bin/mise` produces a self-contained `./bin/mise` you can commit, so jobs don't re-download mise (the old `mise generate bootstrap` spelling is a hidden alias until 2027.9.0). `-w` with no path writes `./bin/mise`; `--windows` also writes `<PATH>.cmd` (requires `--write`). `-l/--localize` sandboxes `MISE_DATA_DIR`/`MISE_CACHE_DIR` into a `.mise` directory in the project (`--localized-dir <DIR>` to change it); the localized wrapper trusts the project's config and ignores the user's global config, and needs `bash`, `curl`, CA certs, `tar`, and `sha256sum`/`shasum`. Without `--version`, the generated wrapper is pinned to the age-eligible release. The script honors `MISE_VERSION` and `MISE_INSTALL_PATH`.
 
-**packslip install (CI/Docker, 2026.10.x docs):** `packslip install github.com/jdx/mise --pin ps1_nlhmwtfeufglxv5myvwvronk7a [--version 2026.10.25]` (packslip ≥ 1.5.1; Linux x64/arm64, macOS arm64, Windows) installs mise with signer verification pinned to mise's repository.
+**packslip install (CI/Docker, 2026.10.x docs):** packslip ≥ 1.5.1 can install mise itself (Linux x64/arm64, macOS arm64, Windows) with signer verification pinned to mise's repository. mise's install page has the command and the pin.
 
 **Untrusted config in CI:**
 ```yaml
@@ -690,10 +683,8 @@ Recommended whenever a job resolves tool versions from configuration it doesn't 
 
 IDEs inherit the environment from their launch shell and do not reload mise config changes. Because arbitrary `[env]` vars only load when a shim is executed, activate **shims** in your login profile so GUI-launched editors see mise tools:
 
-```bash
-# ~/.zprofile / ~/.bash_profile (login, non-interactive)
-eval "$(mise activate zsh --shims)"
-```
+- **Bash/Zsh:** put the activation line that `mise activate --help` prints for your shell in `~/.bash_profile` or `~/.zprofile` (login, non-interactive), and add `--shims` to its `mise activate` command.
+- **Fish:**
 
 ```fish
 # ~/.config/fish/config.fish
@@ -735,9 +726,9 @@ Helix, Emacs, and Zed (through `mise-zed`) use the same `mise lsp` command. An o
 
 #### Shell Setup (`/shell-setup.html`)
 
-- **PowerShell:** `(&mise activate pwsh) | Out-String | Invoke-Expression` — cd updates only on PowerShell 7+; 5.1 updates at the next prompt (warning hidden with `$env:MISE_PWSH_CHPWD_WARNING=0`).
+- **PowerShell:** add the line `mise activate --help` prints to `$PROFILE` — cd updates only on PowerShell 7+; 5.1 updates at the next prompt (warning hidden with `$env:MISE_PWSH_CHPWD_WARNING=0`).
 - **Nushell:** in `env.nu`: `^mise activate nu | save ($nu.default-config-dir | path join mise.nu) --force`; in `config.nu`: `use ($nu.default-config-dir | path join mise.nu)`. Completions: `mise completion nu --install` (2026.10.20) writes `~/.config/nushell/completions/mise.nu` and prints the `source` line for `config.nu`.
-- **Xonsh:** `execx($(mise activate xonsh))`. **Elvish:** `var mise: = (ns [&])`, `eval (mise activate elvish | slurp) &ns=$mise: &on-end={|ns| set mise: = $ns }`, `mise:activate`.
+- **Xonsh, Elvish:** copy the snippet from `https://mise.jdx.dev/shell-setup.html`.
 - **Windows:** native mise can activate bash/zsh/fish inside Git Bash, MSYS2, and Cygwin; **cmd.exe can't be activated** — put the shims directory (`mise doctor --json` → `dirs.shims`) on the user `Path`. Shell aliases (`[shell_alias]`) work only in bash, zsh, and fish.
 
 > For Bash, edit the **first existing** of `~/.bash_profile`, `~/.bash_login`, `~/.profile` — creating a new `~/.bash_profile` can stop `~/.profile` from being read. On Linux the login profile is read at login, so logout/login is required after editing it. For a fixed SDK path an IDE can't re-resolve, point it at `mise which <bin>` / `mise where <tool>`. JetBrains' asdf-compat symlink works only if `~/.asdf` doesn't already exist.

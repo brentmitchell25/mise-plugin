@@ -90,7 +90,7 @@ run = ["npm ci", "npm run build"]
 sources = ["package.json", "package-lock.json", "src/**"]
 outputs = ["dist"]
 
-[bootstrap.remote.hosts.build-box]   # optional; or pass any SSH destination (ci@host)
+[bootstrap.remote.hosts.build-box]   # optional; or name any SSH destination (ci@host)
 host = "build.example.com"
 user = "ci"
 identity_file = "~/.ssh/build-box"

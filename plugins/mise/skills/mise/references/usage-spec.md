@@ -389,7 +389,7 @@ eval "files=($usage_files)"
 
 **Precedence:** CLI args > env vars > defaults. This applies to **both TOML tasks and file tasks** (documented for file tasks since 2026.7.12). The usage docs describe a four-tier chain including config files, but the config tier is unimplemented (see [`config` block](#spec-level-metadata)).
 
-> **Breaking change (2026.7.6):** `usage_*` variables are **invocation-local** — they no longer leak into nested tasks as implicit inputs. Values are cleared for normal task execution; `raw_args = true` tasks retain them. If a dependency needs a value, declare it with `env=` (under a different name) or pass it via structured `depends`.
+> **Breaking change (2026.7.6):** `usage_*` variables are **invocation-local** — they no longer leak into nested tasks as implicit inputs. Values are cleared for normal task execution; `raw_args = true` tasks retain them. If a dependency needs a value, declare it with `env=` (under a different name) or send it via structured `depends`.
 
 Arguments are also readable as Tera values in TOML tasks: `{{ usage.env }}`, `{{ usage["dry-run"] }}`. Variadics arrive as arrays (usable with `for` / `length`). Values are **not** shell-escaped or quoted. Valid in `depends`, `depends_post`, and `wait_for` too.
 
@@ -410,7 +410,7 @@ echo "Deploying to ${usage_environment?}"
 
 `#MISE key=value` lines are task **config**, not spec — mise routes anything matching `^[a-z0-9_.-]+\s*=` away from the spec parser.
 
-- **`.<script>.usage.kdl` sidecars** (usage 7.0.2) are **not** read by mise file tasks — args pass through raw. Use `#USAGE include file="…"` instead.
+- **`.<script>.usage.kdl` sidecars** (usage 7.0.2) are **not** read by mise file tasks — args go through raw. Use `#USAGE include file="…"` instead.
 - An **undefined variable in a `#USAGE include` path** prints a WARN and the task runs with **no argument parsing** (args raw). `$$` writes a literal `$`; `MISE_TASK_FILE` is also available; task/project `env` cannot supply include variables.
 - A file task with `#MISE extends="tpl"` gets the template's `usage` first, then its own `#USAGE` lines (2026.10.19).
 
@@ -619,12 +619,12 @@ These appear in usage docs but hard-error (or silently do nothing) in mise 2026.
 | `flag "--color" config="ui.color"` | `unsupported flag key config` | `env="..."` |
 | `config_alias "a" "b"` | `unsupported spec key config_alias` | — |
 | `cmd "x" { example "Header" "code" }` | `expected 1..=1 arguments, got 2` | `example "code" header="Header"` |
-| a spec with only `mount` (no `arg`, `flag`, or `cmd`) — TOML `usage` **or** file-task `#USAGE` | mise runs the usage parser only when a spec has at least one `arg`, `flag`, or `cmd`, so a mount-only spec is ignored at run time: the task reports no arguments and extra args pass through raw; only completion runs the mount | Add any `arg`/`flag` beside the root-level `mount` (it then works in TOML and file tasks, though `--help` lists only your own args), or put the mount inside a `cmd` block |
+| a spec with only `mount` (no `arg`, `flag`, or `cmd`) — TOML `usage` **or** file-task `#USAGE` | mise runs the usage parser only when a spec has at least one `arg`, `flag`, or `cmd`, so a mount-only spec is ignored at run time: the task reports no arguments and extra args go through raw; only completion runs the mount | Add any `arg`/`flag` beside the root-level `mount` (it then works in TOML and file tasks, though `--help` lists only your own args), or put the mount inside a `cmd` block |
 | `clause "x" separator=":::"` | values never reach the script (the words are appended raw to the command); `:::` collides with mise's own task separator; **breaks completion for every task**, and `mise tasks validate` doesn't catch it (a body-less `clause` is a parse error it does catch) | Separate tasks, or `arg "<args>..."` |
 | `external_subcommand #true` | runs, but nothing is exported | `raw_args = true` |
 | `multicall #true` | `unexpected word` | — |
 | `dont_delimit_trailing_values #true` | no observable effect (last probe couldn't tell it apart from absent) | — |
-| `version "…"` / `long_version "…"` | `-V`/`--version` print the version as `mise ERROR <version>` and exit 1. A spec with only `version` and no args is treated as having no arguments (args pass raw) | Print the version from the script (e.g. a `--version` boolean flag) |
+| `version "…"` / `long_version "…"` | `-V`/`--version` print the version as `mise ERROR <version>` and exit 1. A spec with only `version` and no args is treated as having no arguments (args go through raw) | Print the version from the script (e.g. a `--version` boolean flag) |
 | `flag … action="help"` / `"help_short"` / `"help_long"` / `"help_all"` | prints help through `mise ERROR failed to validate task`, exit 1 (also with `builtin=#true`) | Rely on the built-in `-h`/`--help` |
 | `inline choices` — `arg "<x>" choices "a" "b"` | **parses, validates nothing** | `arg "<x>" { choices "a" "b" }` |
 
