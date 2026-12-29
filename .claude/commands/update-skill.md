@@ -96,6 +96,7 @@ Both plugins are listed in the Claude plugin directory, which refuses a version 
 
 - **At most 500 KiB of text per plugin.** `mise run lint` prints the usage. Refreshes add tens of KiB, so condense as you add: merge superseded version notes and drop detail that `mise <command> --help` already prints.
 - **Only Markdown, text, JSON, YAML, and image files** under `plugins/`. Maintenance files stay at the repository root.
+- **No install command that downloads and runs code**, such as an install script piped to a shell. Link to the tool's install page.
 - **No example that reads a credential from the user's machine or holds one.** Don't show a command that prints a stored token, an exported token in a header, or a private key file. Use the tool's own login, `{ required = "…", redact = true }`, or the placeholder `YOUR_API_KEY` followed by this line: `Load the real key from an environment variable. Never write it out or ask for it in chat.`
 
 ### `mise` SKILL.md

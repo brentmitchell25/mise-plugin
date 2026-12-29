@@ -270,6 +270,12 @@ if [ -n "$other" ]; then
   echo "$other"
   fail=1
 fi
+piped=$(grep -rnE '(curl|wget)[^|]*\| *[A-Z_0-9=. ]*(ba|z)?sh\b|\| *(iex|Invoke-Expression)' "$root" --include='*.md' | grep -E 'https?://' || true)
+if [ -n "$piped" ]; then
+  echo "ERROR: commands that download and run code, which the plugin directory refuses:"
+  echo "$piped"
+  fail=1
+fi
 bytes=$(find "$root" -type f ! -name '*.png' ! -name '*.jpg' ! -name '*.jpeg' ! -name '*.gif' ! -name '*.webp' ! -name '*.ico' -exec cat {} + | wc -c | tr -d ' ')
 if [ "$bytes" -gt 512000 ]; then
   echo "ERROR: $root holds $((bytes / 1024)) KiB of text (directory limit 500 KiB) - condense it or move a topic to another plugin"

@@ -665,7 +665,7 @@ exclude = ["node_modules", ".git"]
 host = "web1.internal"
 user = "deploy"
 port = 22
-identity_file = "~/.ssh/id_ed25519"
+identity_file = "~/.ssh/work-laptop"
 tags = ["web", "prod"]
 ssh_options = ["StrictHostKeyChecking=yes"]
 # per-host overrides: source, mise_env, copy_links, copy_link, exclude,

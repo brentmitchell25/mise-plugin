@@ -329,7 +329,7 @@ _.file = { path = ".env.json", redact = true }   # with redaction
 
 **Direct age encryption:**
 
-The `age` tool is **not** required — support is built into mise. Defaults to your SSH key (`~/.ssh/id_ed25519` or `~/.ssh/id_rsa`) when present.
+The `age` tool is **not** required — support is built into mise. It uses your default SSH key when you have one.
 
 ```bash
 mise settings set experimental=true

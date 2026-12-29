@@ -46,7 +46,7 @@
 - Commit a new (revision-5) `mise.lock` before collaborators and CI are on mise **2026.11.15+** (revision 4 needs 2026.11.1+, revision 3 needs 2026.9.16+) — older versions cannot read it
 - Assume `mise upgrade` frees disk immediately — replaced versions are kept for `upgrade.prune_after` (24h); use `--prune` to force
 - Rely on the old HTTP dedup/symlink layout — own-directory extraction is the default since 2026.9.6; set `shared_extraction = true` to opt back in
-- Assume `curl https://mise.run | sh` or `mise self-update` gets the newest release — both wait 24h unless `MISE_VERSION` is pinned
+- Assume the install script or `mise self-update` gets the newest release — both wait 24h unless `MISE_VERSION` is pinned
 - Set `lockfile_mode = "merge"` — deprecated (warns from 2027.4.0, removed 2027.10.0); delete the line
 - Set `MISE_USE_TOML=0` — deprecated (removed 2027.11.0); use `mise use --path .tool-versions` or `MISE_GLOBAL_CONFIG_FILE=~/.tool-versions`
 - Pin Temurin hotfixes in the old encoded form (`temurin-25.0.4+101`) — since 2026.11.12 it's `temurin-25.0.4.1+1`
