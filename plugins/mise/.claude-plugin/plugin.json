@@ -1,0 +1,24 @@
+{
+  "name": "mise",
+  "version": "3.0.0",
+  "description": "mise skill for Claude covering project configuration: task definition with usage spec arguments, task dependencies, skip_if, tags, locks and lock pools, run history, and task-scoped fnox secrets, task output caching, retries, matrix runs, sharding, and remote runs, OpenTelemetry task tracing, environment configuration with per-machine vars prompts, shared config includes and the global override file, hooks, project daemons with shared server providers, project diagnostics, command wrappers, the mise lsp language server, monorepo workspaces, sandboxing, and 387 settings. The companion mise-tools plugin covers dev tools, lockfiles, machine bootstrap, and dotfiles.",
+  "author": {
+    "name": "Brent Mitchell"
+  },
+  "homepage": "https://github.com/brentmitchell25/mise-plugin",
+  "repository": "https://github.com/brentmitchell25/mise-plugin",
+  "license": "MIT",
+  "keywords": [
+    "mise",
+    "tasks",
+    "task-runner",
+    "toml",
+    "build-system",
+    "developer-environment",
+    "environments",
+    "hooks",
+    "usage-spec",
+    "daemons",
+    "monorepo"
+  ]
+}

@@ -56,7 +56,12 @@ When installed, Claude will:
 - Open grouped upgrade pull requests for tools and project dependencies with `mise upgrade --pr` (experimental)
 - Follow mise best practices throughout — including the usage-spec traps verified against the live binary (TOML `usage` strings are Tera-rendered, completers mise shadows, attributes that still hard-error) and the fields that have quietly become no-ops
 
-This plugin is a pure skill — no commands, hooks, or MCP servers. It activates automatically whenever you work with mise.
+The repository holds two plugins, each a pure skill with no commands, hooks, or MCP servers. They activate automatically whenever you work with mise:
+
+| Plugin | Covers |
+|--------|--------|
+| [`mise`](plugins/mise/README.md) | Tasks, environments, hooks, daemons, monorepos, sandboxing, settings |
+| [`mise-tools`](plugins/mise-tools/README.md) | Dev tools, lockfiles, packages, machine bootstrap, dotfiles, OCI images, agent skills, per-tree accounts |
 
 ## Features
 
@@ -130,7 +135,7 @@ This plugin is a pure skill — no commands, hooks, or MCP servers. It activates
 
 ## Installation
 
-Add the marketplace and install the plugin (run these inside Claude Code):
+Add the marketplace and install `mise`, which installs `mise-tools` with it (run these inside Claude Code):
 
 ```
 /plugin marketplace add brentmitchell25/mise-plugin
@@ -142,6 +147,8 @@ Or from the CLI:
 ```bash
 claude plugin install mise@brentmitchell25
 ```
+
+Upgrading from 2.x: run `claude plugin update mise@brentmitchell25`, then `/reload-plugins`. If `mise-tools` is missing from `claude plugin list` afterwards, install it with `claude plugin install mise-tools@brentmitchell25`.
 
 ## Use Cases
 
@@ -239,7 +246,7 @@ Ask Claude: *"Configure mise environments with profiles for dev and staging"*
 [env]
 APP_NAME = "myapp"
 DATABASE_URL = { required = "Set postgres connection string" }
-API_KEY = { value = "{{env.API_KEY}}", redact = true }
+API_KEY = { required = "Set it in mise.local.toml", redact = true }
 _.path = ["./node_modules/.bin", "{{config_root}}/scripts"]
 _.file = [".env", ".env.local"]
 ```
@@ -849,9 +856,9 @@ The skill provides Claude with comprehensive knowledge of:
 
 ## How It Works
 
-This plugin provides one skill: a short `SKILL.md` that Claude loads when it detects mise-related context in your conversation, plus topic reference files in `skills/mise/references/` that Claude reads only when a request needs them. Together they cover the entire mise ecosystem — tasks, dev tools, environments, hooks, and configuration.
+Each plugin provides one skill: a short `SKILL.md` that Claude loads when it detects mise-related context in your conversation, plus topic files in `references/` that Claude reads only when a request needs them. Together the two skills cover the entire mise ecosystem — tasks, dev tools, environments, hooks, and configuration.
 
-The skill activates automatically when you mention mise, edit `mise.toml` files, or work with `mise-tasks/` directories.
+The skills activate automatically when you mention mise, edit `mise.toml` files, or work with `mise-tasks/` directories.
 
 ## Updating the Skill
 
@@ -861,12 +868,16 @@ This repo includes a Claude Code slash command for updating the skill as mise do
 /update-skill    # Re-crawl mise docs and update the skill files
 ```
 
-The command launches 6 parallel research agents — 5 documentation crawlers plus a release-notes auditor that diffs `jdx/mise` and `jdx/usage` releases since the last update — then consolidates findings into `skills/mise/SKILL.md` and its reference files. Release notes take precedence over the doc pages for experimental/stable status, renamed keys, and changed defaults, since the docs lag behind releases. Additional mise tasks handle versioning and validation:
+The command launches 6 parallel research agents — 5 documentation crawlers plus a release-notes auditor that diffs `jdx/mise` and `jdx/usage` releases since the last update — then consolidates findings into the two skills under `plugins/`. Release notes take precedence over the doc pages for experimental/stable status, renamed keys, and changed defaults, since the docs lag behind releases. Additional mise tasks handle versioning and validation:
 
 ```bash
 mise run lint              # Validate skill file structure
-mise run update:version    # Bump plugin version
+mise run update:version    # Bump both plugin versions
 ```
+
+## Claude Plugin Directory
+
+Each folder under `plugins/` is submitted to the [Claude plugin directory](https://claude.ai/directory/manage) separately, with `plugins/mise` or `plugins/mise-tools` as the plugin path. The directory accepts only Markdown, text, JSON, YAML, and image files there, and at most 500 KiB of text per plugin, so maintenance files stay outside `plugins/`. `mise run lint` checks both rules.
 
 ## License
 

@@ -57,7 +57,7 @@
 | `tools` | `table` | — | Tools to install before running. `run` can reference them with `{{ tools.jq.path }}` (2026.11.15). |
 | `enable_tools` | `string[]` | unset (all `[tools]`) | **2026.12.10.** Put only these `[tools]` entries on the task's `PATH` and in its cache key. See [Per-Task enable_tools](#per-task-enable_tools). |
 | `matrix` | `{tool: string[]}` | — | **2026.12.9, experimental.** Run once per combination of tool versions. See [Matrix Runs](scaling-tasks.md#matrix-runs). |
-| `packages` | `{name: version}` | — | **2026.12.15, experimental.** Native libraries for this task; needs a lock entry (`mise lock`). See [Native Packages](packages.md). |
+| `packages` | `{name: version}` | — | **2026.12.15, experimental.** Native libraries for this task; needs a lock entry (`mise lock`). See Native Packages (`mise-tools` skill, `references/packages.md`). |
 | `vars` | `table` | — | Task-local vars that override `[vars]` |
 | `daemons` | `bool \| string \| string[]` | — | **Experimental (2026.9.12+).** Project daemons that must be running and ready before the task body runs. `true` = every daemon in this project's `[daemons]`. See [Tasks That Require Daemons](daemons.md#tasks-that-require-daemons). |
 | `secrets` | `string \| string[]` | — | **Experimental (2026.10.4).** fnox keys (`^[A-Za-z_][A-Za-z0-9_]*$`) granted to **this task only** — never inherited by `depends`, `depends_post`, or `run = [{ task }]` subtasks. Needs top-level `[secrets.fnox]` and `experimental = true`. See [Task-Scoped Secrets](#task-scoped-secrets-experimental). |

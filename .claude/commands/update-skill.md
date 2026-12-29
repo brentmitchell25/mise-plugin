@@ -1,14 +1,14 @@
-Update the mise plugin's skill (SKILL.md and its reference files) by crawling the latest mise documentation using parallel research agents.
+Update the skills of the `mise` and `mise-tools` plugins (each a SKILL.md and its reference files) by crawling the latest mise documentation using parallel research agents.
 
 ## Process
 
-1. Read `skills/mise/SKILL.md` and the file list in `skills/mise/references/` to understand the existing structure
-2. Establish the baseline — the versions the skill was last verified against — from the Overview's verification line, not from git history (and note the current `version` in `.claude-plugin/plugin.json`):
+1. Read `plugins/mise/skills/mise/SKILL.md`, `plugins/mise-tools/skills/mise-tools/SKILL.md`, and the file list in each skill's `references/` to understand the existing structure
+2. Establish the baseline — the versions the skill was last verified against — from the Overview's verification line, not from git history (and note the current `version` in `plugins/mise/.claude-plugin/plugin.json`):
    ```bash
-   grep -oE 'Verified against mise [0-9]+\.[0-9]+\.[0-9]+' skills/mise/SKILL.md   # baseline mise version
-   grep -oE 'usage-lib [0-9]+\.[0-9]+\.[0-9]+' skills/mise/SKILL.md | head -1     # baseline usage-lib version
+   grep -oE 'Verified against mise [0-9]+\.[0-9]+\.[0-9]+' plugins/mise/skills/mise/SKILL.md   # baseline mise version
+   grep -oE 'usage-lib [0-9]+\.[0-9]+\.[0-9]+' plugins/mise/skills/mise/SKILL.md | head -1     # baseline usage-lib version
    ```
-   Don't use the date of the last commit to `skills/mise/`: fixes, audits, and refactors touch the skill without re-verifying it, so that date can be newer than the last refresh and makes the run skip releases. If the verification line is missing, stop and ask for the baseline version rather than guessing.
+   Don't use the date of the last commit to `plugins/`: fixes, audits, and refactors touch the skills without re-verifying it, so that date can be newer than the last refresh and makes the run skip releases. If the verification line is missing, stop and ask for the baseline version rather than guessing.
 3. Launch 6 parallel research agents — 5 documentation crawlers plus 1 release-notes auditor
 4. After all agents return, consolidate findings into the skill files
 5. Run the `mise run lint` task to validate the result
@@ -83,9 +83,24 @@ Ignore pure bug-fixes and internal/CI/dependency changes unless they change docu
 
 ## Consolidation
 
-After all six agents return their findings, update the skill files under `skills/mise/`.
+After all six agents return their findings, update the skill files under `plugins/`. Two skills share the content, and each fact goes in one of them:
 
-`SKILL.md` loads every time the skill triggers, so it holds only what applies to every mise request. Keep it under 500 lines, with these sections in this order:
+- **`mise`** (`plugins/mise/skills/mise/`): tasks, environments, hooks, daemons, settings, security, monorepos
+- **`mise-tools`** (`plugins/mise-tools/skills/mise-tools/`): dev tools, packages, dependencies, bootstrap, dotfiles, images, agent skills, per-tree accounts
+
+Link to a file in the same skill by relative path. Refer to a file in the other skill in words, "(`mise-tools` skill, `references/dev-tools.md`)", because a link between plugins doesn't resolve once they are installed.
+
+### Claude plugin directory limits
+
+Both plugins are listed in the Claude plugin directory, which refuses a version that breaks these rules:
+
+- **At most 500 KiB of text per plugin.** `mise run lint` prints the usage. Refreshes add tens of KiB, so condense as you add: merge superseded version notes and drop detail that `mise <command> --help` already prints.
+- **Only Markdown, text, JSON, YAML, and image files** under `plugins/`. Maintenance files stay at the repository root.
+- **No example that reads a credential from the user's machine or holds one.** Don't show a command that prints a stored token, an exported token in a header, or a private key file. Use the tool's own login, `{ required = "…", redact = true }`, or the placeholder `YOUR_API_KEY` followed by this line: `Load the real key from an environment variable. Never write it out or ask for it in chat.`
+
+### `mise` SKILL.md
+
+Each `SKILL.md` loads every time the skill triggers, so it holds only what applies to most requests. Keep it under 500 lines. `mise-tools` has a shorter one with the same Overview verification line, its own Reference Files table, and Best Practices. The `mise` one has these sections in this order:
 
 1. **YAML Frontmatter** — `name: mise`; a description that names the kinds of mise work (config files, tasks, tools, environments, CLI) rather than listing individual features
 2. **Table of Contents**
@@ -94,7 +109,7 @@ After all six agents return their findings, update the skill files under `skills
 5. **Reference Files** — one table row per reference file: link, when to read it, what it covers
 6. **Best Practices** — DO/DON'T rules that apply to most requests, and complete examples. Put a rule about a single topic in `references/best-practices.md` instead
 
-Everything else lives in `skills/mise/references/`, one file per topic. Each file starts with its `##` section heading and a contents list, and links to other files by relative path (`dev-tools.md#lockfiles-miselock`, `../SKILL.md#best-practices`):
+Everything else lives in the two `references/` directories, one file per topic. The files marked † are in `mise-tools`; `best-practices.md` exists in both, each with the rules for its own topics. Each file starts with its `##` section heading and a contents list, and links to other files by relative path (`dev-tools.md#lockfiles-miselock`, `../SKILL.md#best-practices`):
 
 | File | Section |
 |------|---------|
@@ -106,28 +121,29 @@ Everything else lives in `skills/mise/references/`, one file per topic. Each fil
 | `task-dependencies.md` | Task Dependencies and Freshness — depends/depends_post/wait_for, sources/outputs, skip_if, redactions |
 | `task-caching.md` | Task Output Caching — local artifact cache, cache inputs, remote task cache |
 | `task-tracing.md` | Task Tracing with OpenTelemetry |
-| `dev-tools.md` | Dev Tools Management — backends, TOML syntax, per-tool options, backend-specific config, shims, aliases, lockfiles |
-| `upgrade-prs.md` | Upgrade Pull Requests — `mise upgrade --pr`, `[upgrade_prs]` groups |
-| `nix.md` | Nix Support — `nix:` tools, `mise nix`, flake shells |
-| `packages.md` | Native Packages — `[packages]`, `mise packages` |
+| `dev-tools.md` † | Dev Tools Management — backends, TOML syntax, per-tool options, backend-specific config, shims, aliases, lockfiles |
+| `upgrade-prs.md` † | Upgrade Pull Requests — `mise upgrade --pr`, `[upgrade_prs]` groups |
+| `nix.md` † | Nix Support — `nix:` tools, `mise nix`, flake shells |
+| `packages.md` † | Native Packages — `[packages]`, `mise packages` |
 | `environments.md` | Environment Configuration — basic vars, special directives, profiles, required/redacted, secrets, Tera templates |
 | `hooks.md` | Hooks and Watchers — hook types with env vars, watch_files, shell hooks |
 | `daemons.md` | Project Daemons (`[daemons]`) — daemons, providers, presets, ports |
 | `doctor.md` | Project Diagnostics (`[doctor]`) |
 | `wrappers.md` | Command Wrappers (`[wrappers]`) |
 | `sandboxing.md` | Sandboxing and Safe Mode |
-| `bootstrap.md` | Machine Bootstrap (Developer Setup) — `[bootstrap]`, dotfiles, dotfile groups, dotfiles history |
-| `oci.md` | OCI Container Images |
+| `bootstrap.md` † | Machine Bootstrap (Developer Setup) — `[bootstrap]`, dotfiles, dotfile groups, dotfiles history |
+| `oci.md` † | OCI Container Images |
 | `settings.md` | Configuration and Settings — file hierarchy, key settings reference, min_version, automatic env vars |
-| `deps.md` | Dependency Preparation (`[deps]`) and `mise deps upgrade` |
+| `deps.md` † | Dependency Preparation (`[deps]`) and `mise deps upgrade` |
 | `monorepo.md` | Monorepo Tasks and Workspace Graph |
-| `agent-skills.md` | Agent Skills — `mise skills` linking, skill settings, declared `[skills]`, locking |
+| `agent-skills.md` † | Agent Skills — `mise skills` linking, skill settings, declared `[skills]`, locking |
+| `per-tree-identity.md` † | Per-Tree Identity — git, gh, npm, and Claude Code accounts per directory tree, agent shells |
 | `best-practices.md` | Best Practices by Topic — Do/Don't rules grouped by topic |
 | `deprecations.md` | Deprecation Calendar — removal versions taken from mise's source |
 
 Suffix a section title with "(Experimental)" while its feature is experimental, and drop the suffix when the feature stabilizes.
 
-> **Reconcile release notes against the doc crawl.** When Agent 6's findings conflict with Agents 1–5 on experimental/stable status, renamed keys, or changed defaults, the **release notes win** (doc pages lag behind releases). If a release introduced a major feature with no home in the structure above (e.g. Machine Bootstrap / dotfiles), ADD a new reference file for it plus a matching row in SKILL.md's Reference Files table. Verify any contested default or status with a direct `WebFetch`/`gh` check before writing.
+> **Reconcile release notes against the doc crawl.** When Agent 6's findings conflict with Agents 1–5 on experimental/stable status, renamed keys, or changed defaults, the **release notes win** (doc pages lag behind releases). If a release introduced a major feature with no home in the structure above (e.g. Machine Bootstrap / dotfiles), ADD a new reference file for it to the skill it fits, plus a matching row in that SKILL.md's Reference Files table. Verify any contested default or status with a direct `WebFetch`/`gh` check before writing.
 
 ## Rules
 
@@ -152,15 +168,15 @@ After writing the file, run `mise run lint` to validate the structure. Fix any i
 
 Invoking this command authorizes these git steps, including the pushes. Stop and report instead of forcing anything if a step fails.
 
-1. **Bump the version.** The new version is the next minor of `.version` in `.claude-plugin/plugin.json` (`2.17.0` → `2.18.0`) unless `$ARGUMENTS` names one. Run `mise run update:version <version>`, which updates `plugin.json` and `marketplace.json`.
+1. **Bump the version.** The new version is the next minor of `.version` in `plugins/mise/.claude-plugin/plugin.json` (`2.17.0` → `2.18.0`) unless `$ARGUMENTS` names one. Run `mise run update:version <version>`, which updates both `plugin.json` files and `marketplace.json`.
 2. **Refresh the README.** Update `README.md` so that its Overview bullets, Features list, and What's Covered table describe the new mise and usage-lib versions:
    - add each new feature or reference file;
    - correct stale numbers, such as the lockfile revision, bootstrap step count, usage-lib version, and settings count;
    - fix any example that the skill now marks as wrong. Probe the fixed example with the live binary.
 
-   Run `mise run update:readme` until it reports no drift. Its counts cover `plugin.json` too.
+   Run `mise run update:readme` until it reports no drift. Its counts cover the `plugin.json` files and the plugin READMEs too.
 3. **Commit on a branch.** First run `git fetch origin`. If `origin/master` is ahead of local `master`, update local `master` with `git switch master && git merge --ff-only origin/master`. Then create the branch with `git switch -c skill-update-<version>`. Make two commits in the repo's existing style. Before committing, check the diff and messages for planning-tool identifiers. Don't add co-author trailers.
-   - `feat: update skill to v<version> with refreshed mise documentation` — `skills/mise/` and `.claude-plugin/`. The body names the new and baseline mise versions and the bundled usage-lib version, then lists new reference files, corrections, and new coverage.
+   - `feat: update skill to v<version> with refreshed mise documentation` — `plugins/` and `.claude-plugin/`. The body names the new and baseline mise versions and the bundled usage-lib version, then lists new reference files, corrections, and new coverage.
    - `docs(readme): refresh feature list and What's Covered table for mise <mise version>` — `README.md` only.
 4. **Fast-forward and push `master`.**
    ```bash
@@ -169,7 +185,7 @@ Invoking this command authorizes these git steps, including the pushes. Stop and
    git push origin master                       # never force-push master
    git branch -d skill-update-<version>
    ```
-5. **Tag and push the tag.** Create an annotated tag on the release commit (`master`'s HEAD). Its version must match `.claude-plugin/plugin.json`.
+5. **Tag and push the tag.** Create an annotated tag on the release commit (`master`'s HEAD). Its version must match both `plugin.json` files.
    ```bash
    git tag -a v<version> -m "v<version>: skill verified against mise <mise version> and usage-lib <usage-lib version>"
    git push origin v<version>
