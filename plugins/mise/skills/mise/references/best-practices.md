@@ -59,6 +59,8 @@ Rules for tools and lockfiles, bootstrap and dotfiles, container images, and age
 - Block until a file changes with `mise watch <task> --once` (exits with the task's status) instead of a sleep/poll loop
 - Use `retry` only for tasks known to be flaky (experimental) and watch for `flaky` in the run report, rather than looping in the script
 - Use `matrix` + `--matrix-json` and `--shard K/N` (experimental) so CI and local runs share one definition
+- Set `task_config.project_tools_only = true` (2026.12.16, project config) so a task can't silently rely on a tool only your global config provides
+- Use `mise_env = "test"` on a task (2026.12.17) instead of nesting `mise -E test run …`; dependencies keep their own environment, and tasks and `[settings]` from that environment's file don't apply
 - Narrow a task's cache key with `enable_tools = [...]` when it calls few of the project's tools
 
 **Don't:**
@@ -110,6 +112,7 @@ Rules for tools and lockfiles, bootstrap and dotfiles, container images, and age
 - Share tools/env/hooks across repos with a top-level `include = ["git::…?ref=<sha>"]` and tasks with `task_config.includes = ["oci::…@sha256:…"]` — pin by SHA/digest
 - Attach `mise lsp` to TOML files in your editor and run `mise config explain` to catch unknown/deprecated keys — unknown tool options now **fail installs**
 - Put personal overrides that must beat every project (`AWS_PROFILE`, a pinned tool) in `~/.config/mise/config.override.toml` (`--override`)
+- Set `idiomatic_version_file_enable_tools = []` to drop inherited entries — lists from all config files combine since 2026.12.16
 - Collect per-developer values with `[vars.x] prompt = "…"` + `mise vars prompt` rather than asking people to edit `mise.local.toml`
 - Name groups of configuration environments with `[env_sets]` in a shared `miserc.toml` and select one name per machine
 - Add personal bin dirs with `_.path = { path = ["~/bin"], position = "append" }` so they can't shadow mise-managed tools
@@ -121,6 +124,7 @@ Rules for tools and lockfiles, bootstrap and dotfiles, container images, and age
 
 - Expect a higher-precedence `aqua.registries = []` or `url_replacements = {}` to clear lower config files' entries — they combine since 2026.12.8
 - Set `auto_env` in `mise.toml` — it is read during early init and has no effect there
+- Name an unrelated env `debian`, `arch`, `fedora`, `alpine`, `suse`, or `wsl` when `auto_env` is on — those files load on matching Linux machines since 2026.12.16
 - Set `locked = true` in a project config expecting project scope — all settings are global in scope
 - Use `mise use -E staging` to write `mise.staging.toml` — the global `-E` only selects the load env; use `mise use -e staging`
 - Use `vars.mise` (rejected) or `env.mise.*` / `value`/`values` inside `_.file`/`_.path`/`_.source` (parse errors since 2026.12.0) — use `vars._`/`env._` and `path`
@@ -147,6 +151,8 @@ Rules for tools and lockfiles, bootstrap and dotfiles, container images, and age
 **Don't:**
 
 - Assume a hook's `mise run`, a shim, `--help`, or an MCP call will trust a project for you (2026.10.19)
+- Assume `mise env`/`ls`/… in a script, `make`, or a Git hook will trust a project (Linux/macOS, 2026.12.17) — run `mise trust` first; only `mise run`, `install`, `exec`, and the other [implicit-trust commands](sandboxing.md#trust) do
+- Use `CI=false`, `CI=0`, or an empty `CI` expecting CI behavior — they no longer count (2026.12.17); set `CI=true` or `trusted_config_paths`
 
 ### Daemons and Diagnostics
 
@@ -158,6 +164,8 @@ Rules for tools and lockfiles, bootstrap and dotfiles, container images, and age
 - Use a global `[daemon_providers]` server when many checkouts each need a database
 - Use `[doctor.checks.*] depends` to order diagnostics so dependent checks report `blocked` instead of noisy failures
 - Run databases and brokers as container daemons (`image = "postgres:18"`, `data_mount`, `proxy = false`) when you'd rather not install them as tools
+- Use `daemons = [{ name = "api", stop = "after" }]` (2026.12.16) for a test run that should not leave the service up
+- Share daemon keys with `[daemon_templates]` + `extends` (experimental, 2026.12.16) instead of copying tables
 
 **Don't:**
 

@@ -7,7 +7,7 @@ Claude loads it when you mention mise, edit `mise.toml`, or work with file tasks
 - **Tasks:** TOML and file tasks, arguments through the `usage` spec, dependencies, freshness, output caching, retries, sharding, and remote runs
 - **Environments:** variables, dotenv files, `MISE_ENV` profiles, templates, and secrets with fnox, SOPS, or age
 - **Services and checks:** `[daemons]`, `mise doctor project`, hooks, and command wrappers
-- **Configuration:** the file hierarchy, shared includes, 387 settings, monorepo workspaces, sandboxing, trust, and a deprecation calendar
+- **Configuration:** the file hierarchy, shared includes, 389 settings, monorepo workspaces, sandboxing, trust, and a deprecation calendar
 
 The companion plugin `mise-tools` covers dev tools, lockfiles, machine bootstrap, dotfiles, and agent skills. Install both for full coverage of mise.
 

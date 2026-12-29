@@ -62,6 +62,6 @@ A lockfile (or `lockfile = true`) is required. Missing or stale pins fail `mise 
 
 Only `mise x` and tasks get the discovery variables (`PKG_CONFIG_PATH`, `PKG_CONFIG_LIBDIR`, `CMAKE_PREFIX_PATH`) for the installed group; `mise env` and shell activation don't set them.
 
-> This is a preview: on macOS arm64 with 2026.12.15, `conda:zlib` resolved and locked but `mise install` failed with `invalid Conda archive or file manifest`. Check that the packages you need install before building on this.
+> This is a preview: on macOS arm64 with 2026.12.21, `conda:zlib` resolved and locked but `mise install` failed with `invalid Conda archive or file manifest`. Check that the packages you need install before building on this.
 
 Docs: `https://mise.jdx.dev/cli/packages.html`

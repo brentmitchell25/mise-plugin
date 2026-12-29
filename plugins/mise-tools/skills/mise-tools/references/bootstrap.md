@@ -3,6 +3,7 @@
 **Contents**
 
 - [[bootstrap] Configuration](#bootstrap-configuration)
+  - [Plugins ([bootstrap.plugins])](#plugins-bootstrapplugins)
   - [Settings Plugins ([bootstrap.settings], Experimental)](#settings-plugins-bootstrapsettings-experimental)
   - [Git Config ([bootstrap.settings.git])](#git-config-bootstrapsettingsgit)
   - [Host Settings ([bootstrap.settings.host])](#host-settings-bootstrapsettingshost)
@@ -28,7 +29,7 @@ mise bootstrap --update           # refresh package-manager metadata (and repos)
                                    # --from/--adopt it also fast-forwards a git-checkout ~/.config/mise
                                    # and re-runs (2026.11.0; --dry-run prints `git pull --ff-only`;
                                    # a diverged checkout stops the run)
-mise bootstrap --force-dotfiles   # overwrite conflicting whole-file dotfiles
+mise bootstrap --force-dotfiles   # overwrite conflicting whole-file dotfiles (backed up, 2026.12.16)
 mise bootstrap --prompt-secrets   # prompt for [bootstrap.secrets] inputs
 mise bootstrap --only packages,dotfiles
 mise bootstrap --skip macos-defaults
@@ -57,6 +58,8 @@ mise bootstrap plan --unprivileged                  # 2026.11.16: root-only stat
 mise bootstrap --force-restart                      # 2026.11.16: skip `restart_when` waits
 mise bootstrap remote [TARGET]…   # apply config to inventory hosts / SSH destinations
 ```
+
+> 🔴 **Since 2026.12.21 `-y`/`--yes` before or after the subcommand, `MISE_YES=1`, `yes = true` in global config, or a set `CI` variable answers every `mise bootstrap` and `mise dot` prompt**, including overwrite confirmations. `CI=false`, `CI=0`, and an empty `CI` don't count (2026.12.17).
 
 **Declarative resource model (2026.8.2+).** Bootstrap converged into a Terraform-style plan/apply system. Resources have stable identities and a dependency graph, and are validated for duplicates, missing dependencies, and cycles. Each resource type also has its own `apply`/`status` pair that converges only when something actually differs:
 
@@ -95,7 +98,21 @@ Removal is planned from the current config *with vs. without* the named envs (no
 
 `--only` / `--skip` are mutually exclusive, repeatable or comma-separated. Parts: `accounts`, `plugins`, `packages`, `files`, `ssh` (2026.11.16), `services`, `firewall`, `compose`, `repos`, `dotfiles`, `mise-shell-activate`, `macos-defaults`, `macos-launchd-agents`, `macos-launchd-daemons` (2026.11.15), `linux-systemd-units`, `user`, `tools`, `settings` (2026.11.8), `task`, `final-hook`. The short aliases `shell`, `defaults`, `launchd`, `systemd` **warn** since 2026.10.4 (removed **2027.10.4**).
 
-**Execution order (24 steps — `https://mise.jdx.dev/bootstrap.html#how-it-runs`):**
+**Leave out an inherited entry: `skip = true` (2026.12.16).** A higher-precedence file (e.g. `config.local.toml`) drops one entry a lower config declares; mise then neither installs, changes, starts, nor removes what it names (`state = "absent"` removes it), and status/plan omit it.
+
+```toml
+[bootstrap.packages]
+"apt:docker.io" = { skip = true }     # same key as the inherited entry
+[bootstrap.services.nginx]
+skip = true                           # no other keys needed
+```
+
+- Works in `packages`, `files`, `directories`, `repos`, `services`, `compose`, `linux.systemd.units`, `macos.launchd.agents`/`daemons`. Elsewhere (users, SSH, firewall, ...) it is **not** a key (on users and SSH hosts mise warns `unknown field` and keeps the entry); dotfiles use `enabled = false`.
+- References to a skipped entry (`notify`, Compose `depends_on`) are ignored; entries that need it are not skipped for you.
+- A prefixed `"apt:jq"` also skips an unprefixed `jq` that would install through apt. `packages prune` keeps a skipped package (keep its `names` on the skip if it was the only declaration), and naming it in `packages apply apt:jq` still installs it.
+- `os` on a files/directories/packages skip (and `env` on packages) limits where the skip applies.
+
+**Execution order (25 steps — `https://mise.jdx.dev/bootstrap.html#how-it-runs`):**
 
 1. `settings` — only `[bootstrap.settings.host]` hostname and timezone (2026.12.15)
 2. `accounts` — `[bootstrap.users]` / `[bootstrap.groups]` (Linux, and macOS since 2026.11.16)
@@ -108,7 +125,7 @@ Removal is planned from the current config *with vs. without* the named envs (no
 9. `firewall` — `[bootstrap.linux.firewall]` / `[bootstrap.macos.firewall]` (2026.11.16)
 10. `compose` — Docker Compose projects
 11. `repos` — `[bootstrap.repos]` git checkouts
-12. `dotfiles` — `[dotfiles]` / `[dotfile_groups]` (same as `mise dot apply`)
+12. `dotfiles` — `[dotfiles]` / `[dotfile_groups]` (same as `mise dot apply`), except `requires_tools = true` entries
 13. `mise-shell-activate` — shell rc activation snippets
 14. `macos-defaults` (`[bootstrap.settings.macos.*]`, incl. `login_items`)
 15. `macos-launchd-agents`
@@ -116,17 +133,18 @@ Removal is planned from the current config *with vs. without* the named envs (no
 17. `linux-systemd-units`
 18. `user` — `[bootstrap.user]` login shell
 19. `tools` — `mise install`, plus `[bootstrap.tools.<account>]` (2026.11.16)
-20. plugin `packages` (if any package comes from a plugin manager, the `post-packages` hook runs **here** instead of after step 5)
-21. `settings` — `[bootstrap.settings.git]` and `[bootstrap.settings.<plugin>]` through settings plugins (2026.11.8, experimental — see [Settings Plugins](#settings-plugins-bootstrapsettings-experimental))
-22. user `services` with `requires_tools = true` (runs even with `--skip tools`)
-23. `task` — `mise run bootstrap` (if defined; in a monorepo, the root's `//:bootstrap` task, 2026.11.11)
-24. `final-hook` — `[bootstrap.hooks.final]`
+20. `dotfiles` entries with `requires_tools = true` (2026.12.19; runs even with `--skip tools`)
+21. plugin `packages` (if any package comes from a plugin manager, the `post-packages` hook runs **here** instead of after step 5)
+22. `settings` — `[bootstrap.settings.git]` and `[bootstrap.settings.<plugin>]` through settings plugins (2026.11.8, experimental — see [Settings Plugins](#settings-plugins-bootstrapsettings-experimental))
+23. user `services` with `requires_tools = true` (runs even with `--skip tools`)
+24. `task` — `mise run bootstrap` (if defined; in a monorepo, the root's `//:bootstrap` task, 2026.11.11)
+25. `final-hook` — `[bootstrap.hooks.final]`
 
-The secrets preflight also covers `[dotfiles]` `mode = "template"` entries. Bootstrap offers to install `git` and `ssh` before cloning on a fresh machine (2026.10.6). History checkpoints are recorded only when at least one file is tracked or history already exists.
+The secrets preflight also covers `[dotfiles]` `mode = "template"` entries (not `requires_tools` ones, which render at step 20 with earlier changes already applied). Bootstrap offers to install `git` and `ssh` before cloning on a fresh machine (2026.10.6). History checkpoints are recorded only when at least one file is tracked or history already exists.
 
 Each phase is runnable on its own: `mise bootstrap packages apply`, `mise bootstrap macos defaults apply`, `mise bootstrap linux systemd-units apply`, `mise bootstrap repos update`, `mise bootstrap user apply`, etc. `mise bootstrap packages brew tap|untap` manages third-party Homebrew taps; `mise bootstrap packages import|prune|upgrade|use` syncs brew formulae; `mise bootstrap repos exec` runs a command across checkouts.
 
-> System-package installs are gated by `[settings.system_packages]` (`sudo`, `managers`, **`elevate_with`** — since 2026.10.9 mise falls back from `sudo` to `run0` (systemd 256+) then `doas`; **global config only** since 2026.10.20 (a project value is ignored with a warning); `elevate_with = ""` means never elevate (2026.10.22, e.g. Termux); pin one with `elevate_with = "run0"` / `MISE_SYSTEM_PACKAGES_ELEVATE_WITH`; **`ostree`** — on Fedora Atomic/rpm-ostree hosts `"error"` (default) or `"layer"`, which uses `rpm-ostree install --idempotent --allow-inactive`, shows `pending reboot`, skips pins, and fails `upgrade` with a hint). The related `system_deps` setting (`prompt` default, `auto`, `warn`, `ignore`) controls how vfox `PLUGIN.systemDependencies` are surfaced — `prompt` falls back to `warn` non-interactively, and detection never fails an install.
+> System-package installs are gated by `[settings.system_packages]` (`sudo`, `managers`, **`elevate_with`** — since 2026.10.9 mise falls back from `sudo` to `run0` (systemd 256+) then `doas`; **global config only** since 2026.10.20 (a project value is ignored with a warning); `elevate_with = ""` means never elevate (2026.10.22, e.g. Termux); pin one with `elevate_with = "run0"` / `MISE_SYSTEM_PACKAGES_ELEVATE_WITH`; **`ostree`** — on Fedora Atomic/rpm-ostree hosts `"error"` (default) or `"layer"`, which uses `rpm-ostree install --idempotent --allow-inactive`, shows `pending reboot`, skips pins, and fails `upgrade` with a hint). **`pacman_full_upgrade`** (2026.12.16, default `false`) — runs `pacman -Syu --noconfirm` wherever mise would run the partial `pacman -Sy` (`apply --update` with something missing, `upgrade`, missing databases), also for `aur:`; an attended run without `--yes` asks first. The related `system_deps` setting (`prompt` default, `auto`, `warn`, `ignore`) controls how vfox `PLUGIN.systemDependencies` are surfaced — `prompt` falls back to `warn` non-interactively, and detection never fails an install.
 
 ### `[bootstrap]` Configuration
 
@@ -242,6 +260,8 @@ mode = "0644"
 notify = ["example"]
 phase = "pre-packages"   # 2026.9.5+ — converge this file BEFORE packages install
                          # (also valid on [bootstrap.directories])
+on_change = "sudo systemctl daemon-reload"   # 2026.12.16: string or list, run after mise changes the
+                         # entry (files and directories) — rules below this block
 os = "linux"             # 2026.10.5: string or list; entries for other platforms are skipped
 
 # 2026.9.13+: targets may start with ~/ (a file you own in $HOME needs no sudo)
@@ -459,6 +479,8 @@ low_priority_io = true        # 2026.12.1: LowPriorityIO (throttle disk I/O only
 abandon_process_group = true  # 2026.12.1: AbandonProcessGroup — background children survive the job exiting
 keep_alive_on_failure = true  # KeepAlive = { SuccessfulExit = false }; not with keep_alive
 start_on_mount = true         # 2026.12.8: StartOnMount — run on every filesystem mount
+# keep_alive_crashed = true   # 2026.12.19: KeepAlive.Crashed — restart only after a crash signal, not an
+                              # error exit; not with keep_alive
 # keep_alive_path_state = { "~/.local/state/x/active" = true }   # 2026.12.11: KeepAlive.PathState (true = while the
                               # path exists); not with keep_alive; daemons need absolute paths
 # 2026.11.6: SoftResourceLimits / HardResourceLimits — keys core, cpu (s), data, file_size, memory_lock,
@@ -528,15 +550,38 @@ python = "3.12"
 run = "gh auth status || gh auth login"
 ```
 
+> **`on_change` on files and directories (2026.12.16):** commands run like hooks (inline shell, as the user running mise — add `sudo` yourself), after all files of the phase are written and before services (so before `notify` reloads/restarts). Entries listing the same command run it once. A command stays pending until it succeeds: the first failure stops the run, and the next apply reruns the entry's whole list even though the file is unchanged, so make commands safe to repeat. `--no-hooks`, `no_hooks`, and safe mode leave them pending (their dry runs print none). A `state = "absent"` entry can use it. `on_change` in `[bootstrap.services]` is a different key (what a notification does).
+
 > **macOS sandboxed apps:** preferences live in the app's container. For an installed app that was never launched, mise writes nothing, applies everything else, then exits non-zero listing what it couldn't write — open the app once (e.g. `open -gj -b <id>` in a `pre-defaults` hook). The terminal may need Full Disk Access.
 
 > 🔴 **String values in `[bootstrap.settings.macos.defaults]` and `defaults_entries` are Tera templates since 2026.12.8.** Wrap a literal `{{` or `{%` in `{% raw %}…{% endraw %}` (window geometry such as `{{0, 0}, {800, 600}}` stays literal).
 
 > **Shared setup repos:** `mise bootstrap --adopt` runs the shared `bootstrap` task after restoring files, but later `mise dot pull` / the history watcher restore files **without** running setup — run `mise bootstrap` again (`mise dot status` reminds you until a complete bootstrap has run).
 
-Declarative steps converge idempotently; the `bootstrap` **task runs every invocation** (write it to be idempotent). Hooks stop bootstrap on failure and run in the current process environment. Unpinned `[bootstrap.repos]` entries are never pulled by a plain apply — use `mise bootstrap repos update` for the explicit fetch + fast-forward. Switching a systemd unit name between service and timer stops/disables/removes the stale sibling.
+Declarative steps converge idempotently; the `bootstrap` **task runs every invocation** (write it to be idempotent). Hooks stop bootstrap on failure and run in the current process environment (`[env]` is not set; a `mise` started by a hook keeps the `-E` selection and gets `MISE_ENV`, 2026.12.17). Unpinned `[bootstrap.repos]` entries are never pulled by a plain apply — use `mise bootstrap repos update` for the explicit fetch + fast-forward. Switching a systemd unit name between service and timer stops/disables/removes the stale sibling.
 
 **More bootstrap behavior:** `mise bootstrap --self-update` updates mise first, then re-runs bootstrap with the new binary (2026.11.11; skipped by `--dry-run`, and a failed update fails the apply) · `mise bootstrap status --last-applied` reads `/var/db/mise/bootstrap/last-applied.json` (macOS), `/var/lib/mise/bootstrap/last-applied.json` (Linux), or `$MISE_STATE_DIR/bootstrap/last-applied.json` — mise version, time, user, envs, config hash, parts, source commit, per-kind counts (2026.11.16) · hook `exec()` is disabled in dry runs · `mise bootstrap plan` lists repositories (`create`/`update`/`unchanged`/`unknown`) and hooks (a `run` action) (2026.11.8) · `mise bootstrap packages prune` keeps runtime dependencies of declared formulae, and third-party-tap formulae pour tap bottles and download from private GitHub releases (2026.11.11) · brew source builds start from a clean environment (2026.11.8) · `[bootstrap.users]` / `[bootstrap.groups]` are not labelled experimental (schema, 2026.11.13).
+
+#### Plugins (`[bootstrap.plugins]`)
+
+Declares the package manager and settings plugins that step 3 installs (`mise bootstrap plugins status [--missing] | apply [--dry-run]`).
+
+```toml
+[bootstrap.plugins]
+vscode = "https://github.com/example/mise-vscode-extensions#v1.2.0"   # #<branch|tag|sha>
+# subdirectory: "git::<url>//<dir>?ref=<ref>"
+
+# 2026.12.17, experimental: follow tagged releases
+[bootstrap.plugins.ps5-config]
+url = "git::https://github.com/example/mise-plugins.git//ps5-config"   # must not name a ref
+version = "0.3"                  # "latest", a version, or a prefix
+version_prefix = "ps5-config-v"  # when one repo tags several plugins
+```
+
+- An installed plugin whose URL, subdirectory, or ref differs from its entry shows `differs` and is reinstalled by `apply`, **discarding local changes** (2026.12.16). New commits on a branch don't count; use `mise plugins update`.
+- **Locking (2026.12.16):** with a `mise.lock`, a tag pin or `version` entry records the commit, and `apply` installs that commit even if the tag moves. This writes `lockfile_version = 8`, unreadable by older mise. Branches and unpinned entries aren't locked. In locked mode a `version` entry with no lock entry is refused.
+- `version` entries: `mise outdated` lists them as `plugin:<name>`, `mise upgrade` moves them, `--bump` raises `version` at its written precision. `mise upgrade --pr` leaves them alone and `minimum_release_age` doesn't apply.
+- Plugins see `PATH`, shims, global tools, and the config's `[env]` (2026.12.17), not project tools. Package manager hooks get `ctx.update = true` on `--update` and every upgrade (2026.12.19).
 
 #### Settings Plugins (`[bootstrap.settings]`, Experimental)
 
@@ -555,7 +600,7 @@ mise bootstrap settings apply [--dry-run]
 ```
 
 - These commands **don't install plugins** — run `mise bootstrap plugins apply` first (or `--only plugins,settings`). Plugins come from `[bootstrap.plugins]`, `mise plugins install bootstrap-settings:<name> <git-url>` (the `bootstrap-settings:` type prefix), `mise plugins link`, or a system dir (`/usr/share/mise/plugins`, then `$MISE_SYSTEM_DATA_DIR/plugins`; `MISE_SYSTEM_PLUGINS_DIRS` replaces the list). A user-installed plugin overrides a system one of the same name.
-- Sections merge across config files key by key (more local wins); `desk_plugin`/`desk-plugin` name the same plugin, and `appearance = { blur = true }` equals `"appearance.blur" = true`. Independent config roots that set one key to different values make mise **refuse** to apply settings.
+- Sections merge across config files key by key (more local wins); `desk_plugin`/`desk-plugin` name the same plugin, and `appearance = { blur = true }` equals `"appearance.blur" = true`. A quoted key that continues another with a dot (`"com.example"` and `"com.example.overlay"`) stays separate, so `appearance = false` in a local file does not remove `appearance.blur` (2026.12.19). `SettingsRead` gets `ctx.declared` (the declared value per key, 2026.12.19), so a key can be a readable name and its value the real identifier. Independent config roots that set one key to different values make mise **refuse** to apply settings.
 - A section for a plugin that isn't installed, can't run, or targets another OS is **skipped** (listed in `bootstrap: follow-up`; another-OS sections don't count toward `--missing`), so one config can hold every platform's settings.
 - `mise bootstrap status` and `plan` check only the built-in `host` section (2026.12.15), not plugin or git settings — use `settings status` for drift.
 - `[bootstrap.settings.macos]` is **built in** (not a plugin; no plugin may be named `macos`, `git`, or `host`) and holds the macOS preferences applied by the `macos-defaults` part.
@@ -789,6 +834,10 @@ dotfiles.default_mode = "symlink"  # symlink|symlink-each|copy|template
 "/etc/hosts/dev" = { line = "127.0.0.1 dev.local", position = "prepend" }  # append (default) | prepend
 "~/.gitconfig/identity" = { source = "snippets/git-identity.tmpl", template = "tera" }
 
+# 2026.12.16: source paths (and variant/group `target`s) can read [vars] — no exec(). Override the var
+# in config.local.toml to deploy a different file.
+"~/.config/kitty/kitty.conf" = "themes/{{ vars.theme }}/kitty.conf"
+
 # Encrypt tracked contents in Git; the LIVE file stays plaintext (TRACK entries only —
 # encrypt has no effect on symlink/copy/template entries)
 "~/.config/app/token" = { mode = "track", encrypt = true }
@@ -840,7 +889,27 @@ profile = "work"
 default = true
 ```
 
-**Entry fields:** `source` · `content` · `mode` (`symlink` \| `symlink-each` \| `copy` \| `template` \| `track` \| **`track-local`** \| **`absent`**) · `exclude` · `manifest` (`"git"`) · `block` · `line` · `position` (`append` \| `prepend`) · `template` (`"tera"`) · **`merge`** (`true` \| `"missing"`; on a `track` entry, `"union"` keeps both sides' lines instead of pausing on a sync conflict — 2026.12.8 on every machine, not with `encrypt`) · `comment` · `encrypt` (track only) · `variants` (each `{ os?, profile?, default?, target?, machine? }`; `target` is a Tera template since 2026.10.18) · **`permissions`** (octal string `"0600"`) · **`remove_empty`** (template mode) · **`relative`** (symlink modes) · **`dot_prefix`** (directory source + `symlink-each`/`copy`) · **`include`** / **`allow_plaintext`** (track only) · `enabled` · `autosave` · **`depends`** (2026.11.0, below) · **`main_checkout`** (2026.11.13, below) · `create_if_missing`. A template entry with no source falls back to `<path>.tera` (2026.10.12).
+**Entry fields:** `source` · `content` · `mode` (`symlink` \| `symlink-each` \| `copy` \| `template` \| `track` \| **`track-local`** \| **`absent`**) · `exclude` · `manifest` (`"git"`) · `block` · `line` · `position` (`append` \| `prepend`) · `template` (`"tera"`) · **`merge`** (`true` \| `"missing"`; on a `track` entry, `"union"` keeps both sides' lines instead of pausing on a sync conflict — 2026.12.8 on every machine, not with `encrypt`) · `comment` · `encrypt` (track only) · `variants` (each `{ os?, profile?, default?, target?, machine? }`; `target` is a Tera template since 2026.10.18) · **`permissions`** (octal string `"0600"`) · **`remove_empty`** (template mode) · **`relative`** (symlink modes) · **`dot_prefix`** (directory source + `symlink-each`/`copy`) · **`include`** / **`allow_plaintext`** (track only) · `enabled` · `autosave` · **`depends`** (2026.11.0, below) · **`main_checkout`** (2026.11.13, below) · `create_if_missing` · **`prune`** (merge only) · **`requires_tools`** (both 2026.12.19, below). A template entry with no source falls back to `<path>.tera` (2026.10.12).
+
+**`requires_tools = true` (2026.12.19)** — `mise bootstrap` applies the entry, edit, or group (with its entries) **after** `[tools]` and the `post-tools` hook, for a dotfile that runs one of those tools (e.g. `mode = "fnox"` on a new machine). Whatever depends on it, and other edits of the same file, wait too. `mise dot apply` treats it like any entry and installs nothing. Not for `track`; tools a waiting entry adds to `[tools]` install on the next run.
+
+```toml
+[dotfiles]
+"~/.npmrc" = { mode = "fnox", requires_tools = true }
+```
+
+**`prune = true` on `merge = true` entries (2026.12.19)** — keys deleted from the source are removed from the target (JSON, JSONC, TOML, YAML, INI), with tables left empty.
+
+```toml
+[dotfiles]
+"~/.codex/config.toml/shared" = { source = "codex.toml", merge = true, prune = true }
+```
+
+- Key records start at the first apply with `prune = true`: **apply once before deleting a key**.
+- A value changed since mise wrote it is kept (said once). Every key in the source counts as mise's, including ones the file already had.
+- Ignored with a warning on `merge = "missing"`. Deleting the whole entry removes nothing (empty the source and apply first).
+
+**Template includes (2026.12.19)** — dotfile templates and `template = "tera"` edits accept `{% include "shared.tera" %}` (literal name), rendered with the same variables and functions, including `exec()`; include only trusted files. A relative path starts at the **declaring config's directory**, also inside an included file (not beside the including file). Refused in safe mode, `mise oci build`, and `mise.toml` values.
 
 **`main_checkout = true` (2026.11.13)** — on a `symlink`/`symlink-each` entry, a source inside a **linked git worktree** is linked at the same path in the repo's **main checkout**, so the link survives `git worktree remove`. Other modes warn and ignore it (`false` is accepted everywhere); in a bare repository mise warns and links the source as written. Also works in `[dotfile_groups.*.entries]`:
 ```toml
@@ -853,7 +922,7 @@ default = true
 | New field (2026.9.13–9.16) | Rules |
 |----------------------------|-------|
 | `mode = "absent"` | Deletes a regular file or symlink (never follows the link; never removes a dir/socket/FIFO — errors even with `--force`). No `source`/`content`/edit keys, no globs. Works with destination `variants` (e.g. remove only on macOS). Status `absent` once gone, `would remove` while present. `mise dot unapply` skips it; `mise oci build` adds a whiteout. **This is the way to clean up a file you stopped managing** — merely deleting the entry leaves it in place. |
-| `mode = "fnox"` (2026.10.23) | Whole-file contents stored in fnox (needs fnox ≥ 1.44.0 on PATH). No `source`/`content`/`exclude`/`manifest`/`encrypt`/`remove_empty`/`create_if_missing`/`merge`/edit keys and no glob targets; accepts `permissions` (default `0600`) and `variants`. `mise dot edit` runs `fnox edit --file`; `mise dot add` won't capture it; `diff` never prints content; `--dry-run` never calls fnox; `unapply` removes it only while it still matches fnox unless `--force`; `mise oci build` skips it. |
+| `mode = "fnox"` (2026.10.23) | Whole-file contents stored in fnox (needs fnox ≥ 1.44.0, from `[tools]` since 2026.12.19 or on `PATH`; only `PATH` in safe mode). No `source`/`content`/`exclude`/`manifest`/`encrypt`/`remove_empty`/`create_if_missing`/`merge`/edit keys and no glob targets; accepts `permissions` (default `0600`) and `variants`. `mise dot edit` runs `fnox edit --file`; `mise dot add` won't capture it; `diff` never prints content; `--dry-run` never calls fnox; `unapply` removes it only while it still matches fnox unless `--force`; `mise oci build` skips it. |
 | `create_if_missing` (2026.10.22) | `copy`/`template` file sources and inline `content`. Writes only when nothing exists at the target; an existing file (or symlink) is left alone and reports `applied`; a deleted target is re-created; a directory at the target is a conflict. `unapply` leaves it unless `--force`. |
 | `permissions` | Works with `copy`, `template` (file source), inline `content`, `fnox`, and `merge` edits (only when the merge creates the file, 2026.10.22). **On its own** it manages only an existing target's permissions (missing target → warning, status `applied` with reason `target absent; permissions not applied`). Not with `symlink`/`symlink-each`/`track`/directory sources; ignored on Windows. |
 | `remove_empty` | Template mode only. An empty/whitespace render removes the target if it still holds what mise last wrote (else conflict; `--force` overrides), plus now-empty parent dirs mise created inside `$HOME`. |
@@ -886,7 +955,7 @@ target = "~/.config/fnox"
 
 > 🔒 `mise oci build` renders dotfile templates with a **restricted engine**: `secret()` is rejected and the `env` context, `get_env()`, `exec()`, and `read_file()` are unavailable, so ambient credentials cannot be baked into a publishable image layer.
 
-**Modes:** `symlink` (default; one link for a file or whole directory) · `symlink-each` (directory source → per-file links, so the target dir can also hold unmanaged files; supports `exclude` globs, prunes stale mise-managed links, and records exact source→target pairs in a manifest under `$MISE_STATE_DIR/dotfiles` rather than recursively walking shared targets like `~`) · `copy` (a real file/dir; additive for directories and **never pruned**) · `template` (render the source through mise's Tera engine with `env`, `vars`, `exec()`; permissions mirror the source and are repaired on drift).
+**Modes:** `symlink` (default; one link for a file or whole directory) · `symlink-each` (directory source → per-file links, so the target dir can also hold unmanaged files; supports `exclude` globs, prunes stale mise-managed links, and records exact source→target pairs in a manifest under `$MISE_STATE_DIR/dotfiles` rather than recursively walking shared targets like `~`) · `copy` (a real file/dir; additive for directories and **never pruned**; a directory copy recreates source symlinks like `cp -P` since 2026.12.19, except a relative link leading out of the source to a file, which is copied as the file) · `template` (render the source through mise's Tera engine with `env`, `vars`, `exec()`; permissions mirror the source and are repaired on drift). `exec()` in dotfile templates finds installed `[tools]` without activation and prefers them over system copies (2026.12.19); it doesn't get `[env]`.
 
 **Source resolution:** omitting `source` mirrors the home-relative target path under `dotfiles.root` (`~/.zshrc` → `~/.dotfiles/.zshrc`). Relative explicit sources resolve against the declaring config file's directory. Targets outside `$HOME` require an explicit `source`.
 
@@ -897,6 +966,8 @@ mise dot status [--missing] [--json] [-v]   # default view lists only entries ne
                                             # into sections (2026.10.9/10.10) — scripts: use -v or --json
                                             # (alias: ls); JSON adds `reason` on differs + permission-only
 mise dot apply [--dry-run] [--verbose] [--yes] [--force]
+mise dot apply ~/.config/app                # 2026.12.19: apply/diff/status act on one file or directory
+                                            # inside a copy/symlink-each group or directory entry
 mise dot apply --prune                      # 2026.10.3: also remove files from deselected/deleted groups
 mise dot add ~/.zshrc [--no-apply]          # capture a live file (applies by default); refuses a
                                             # mode = "template" target unless --force (2026.10.21)
@@ -915,7 +986,7 @@ Status values: `applied`, `missing`, `differs`, `absent`, `would remove`, `sourc
 
 `conflicts` is read-only — a unified diff including file-mode changes by default, `--difftool` opens the configured Git `diff.tool` (falling back to `merge.tool`), `--tool <name>` picks one. Encrypted contents decrypt only into private temporary files, and inspection never modifies either side or marks the conflict resolved. Resolve with `--take-remote` or `--keep-local`.
 
-Dotfiles are **manual-only** — never applied implicitly by `mise install` or `mise bootstrap packages`. A **real file at the target always needs `--force`** to become a symlink, even when its content matches. `--dry-run` promises to execute nothing, so it **skips template rendering** and lists those entries as `(if changed)`. On Windows, `symlink` copies unless Windows allows the link, and `symlink-each` copies unless `dotfiles.windows_symlinks = true` (2026.10.15); directories use junctions. Safe mode ignores project `[dotfiles]`/`[dotfile_groups]`. Removing a config entry leaves files in place — replace it with `mode = "absent"` (or `[bootstrap.files."~/x"] state = "absent"`) to delete it on every machine, or run `unapply` locally.
+Dotfiles are **manual-only** — never applied implicitly by `mise install` or `mise bootstrap packages`. A **real file at the target always needs `--force`** to become a symlink, even when its content matches. Since 2026.12.16 `--force`/`--force-dotfiles` **moves** a replaced file or directory (link over file/dir, dir over file, file over dir) to `$MISE_STATE_DIR/dotfiles-backups/<time>/<full path>`, never auto-deleted; a file overwritten by `copy`/`template`/`content` is **not** backed up, nor is what `unapply --force` or `--prune --force` removes. Since 2026.12.19 every path given to `apply`/`diff`/`status` must match something, else the command fails and `apply` writes nothing. `--dry-run` promises to execute nothing, so it **skips template rendering** and lists those entries as `(if changed)`. On Windows, `symlink` copies unless Windows allows the link, and `symlink-each` copies unless `dotfiles.windows_symlinks = true` (2026.10.15); directories use junctions. Safe mode ignores project `[dotfiles]`/`[dotfile_groups]`. Removing a config entry leaves files in place — replace it with `mode = "absent"` (or `[bootstrap.files."~/x"] state = "absent"`) to delete it on every machine, or run `unapply` locally.
 
 ### Dotfile Groups (`[dotfile_groups]`)
 
@@ -1017,6 +1088,8 @@ mise dot status
 mise dot watch --once
 ```
 
+A tracked path that doesn't exist yet is saved once it appears; the watcher rechecks every minute (2026.12.18).
+
 **Comparing and restoring:**
 
 ```bash
@@ -1044,7 +1117,8 @@ Numeric IDs are **local and may change** if mise rebuilds its index — use a Gi
 **Sharing** connects a setup repository:
 
 ```bash
-mise dot origin set <url>
+mise dot origin set <url|OWNER/REPO>           # OWNER/REPO = GitHub (2026.12.17; refused if also a local
+                                               # path); relative paths are saved absolute
 mise dot sync                                  # publish, fetch, record what is pending
 mise dot pull [--keep-local-all]               # restore incoming tracked paths into live files
 mise dot pull --dry-run --json                 # 2026.12.9: the plan, with a `conflict` kind per path

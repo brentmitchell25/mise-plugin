@@ -127,9 +127,9 @@ monorepo_root = true
 [settings]
 task.auto_infer = ["node"]   # no longer needs experimental (2026.10.6)
 ```
-Task ID `node:@acme/web#build`, with the monorepo path `//apps/web:build` as an alias. Runs in the package directory through the detected workspace package manager (`pnpm-workspace.yaml` → `packageManager` → lockfile bun/pnpm/yarn/npm → npm) as `<pm> run <script> --`, with raw arg passthrough. An explicit mise task at that path **replaces** the imported one, and both names resolve to it. A `<package>#<task>` entry in `turbo.json` beats a plain `<task>` entry. The Node provider also imports `inputs`, `outputs`, `cache`, and `dependsOn` from matching **`turbo.json`** entries (tracking `turbo.json` as a task-definition source); Turbo expressions mise can't preserve (e.g. `$TURBO_ROOT$`) are left unset. mise never guesses outputs or cacheability from a command string.
+Task ID `node:@acme/web#build`, with the monorepo path `//apps/web:build` as an alias. Runs in the package directory through the detected workspace package manager (`pnpm-workspace.yaml` → `packageManager` → lockfile bun/pnpm/yarn/npm → npm) as `<pm> run <script>` with raw arg passthrough (npm alone gets `--` after the script name; pnpm, Yarn, and Bun would forward it to the script, 2026.12.16). An explicit mise task at that path **replaces** the imported one, and both names resolve to it. A `<package>#<task>` entry in `turbo.json` beats a plain `<task>` entry. The Node provider also imports `inputs`, `outputs`, `cache`, and `dependsOn` from matching **`turbo.json`** entries (tracking `turbo.json` as a task-definition source); Turbo expressions mise can't preserve (e.g. `$TURBO_ROOT$`) are left unset. mise never guesses outputs or cacheability from a command string.
 
-A **root** `package.json` with a `name` is a project in the workspace graph for every package manager — npm and Bun too, not only pnpm/Yarn (2026.11.8); its scripts run as `<manager> run <script> --`. With `--affected`, a change to a root lockfile marks **every** Node workspace project affected.
+A **root** `package.json` with a `name` is a project in the workspace graph for every package manager — npm and Bun too, not only pnpm/Yarn (2026.11.8); its scripts run the same way. With `--affected`, a change to a root lockfile marks **every** Node workspace project affected.
 
 **Without a workspace (2026.12.6):** with `task.auto_infer = ["node"]` and no `pnpm-workspace.yaml` / `workspaces`, the projects are the root `package.json` plus the `package.json` in each `[monorepo].config_roots` directory. A package with no usable `name`, an unreadable file, or a duplicate name is skipped with a warning; each package's own `packageManager`/lockfile is used before the root's. The root project owns files outside every other project, so such a change selects only the root.
 
@@ -148,6 +148,8 @@ env = { NODE_ENV = "test" }
 ```
 
 **Precedence** (high → low): the task's own fields → the `extends` template → `[monorepo.task_defaults.<name>]`. Map fields (`env`, `vars`, `tools`) merge across layers; collection fields (`depends`, `sources`, `outputs`) take the complete value from the highest-precedence layer that defines them — **not** concatenated.
+
+A task's project is the one whose config **defines** it, not the one its `dir` points to: a root-config task with `dir = "packages/api"` gets no upstreams from `^`. Define it in that project's `mise.toml`.
 
 **Upstream dependencies (`^`)** — runs the same task in every upstream project first, expanding transitively and skipping projects that lack it. Supported in **`depends` only**, not `depends_post` or `wait_for`. Does nothing for a config root that isn't in the graph.
 ```toml
@@ -173,7 +175,11 @@ depends = [{ task = "./...:groups:tests:*", optional = true }]
 [monorepo]
 config_roots = ["apps/*", "crates/*"]
 affected_ignore = ["README.md", "LICENSE", ".github/renovate.json", "**/docs/**/*.md"]
-``` A bare task name means `//...:<task>`. **Not experimental since 2026.10.6.**
+```
+
+In `sources`, matching uses gitignore rules: at the monorepo root a bare name such as `go.mod` matches in **any** subdirectory, while `./go.mod` (or `../../go.mod` from a project) matches only that file. In `global_inputs` and input groups a root entry matches only the root file; write `**/name` to match every project's copy (2026.12.16).
+
+A bare task name means `//...:<task>`. **Not experimental since 2026.10.6.**
 
 ```bash
 mise run --affected test

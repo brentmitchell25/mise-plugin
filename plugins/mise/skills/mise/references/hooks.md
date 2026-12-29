@@ -125,6 +125,7 @@ run = '[ -n "$MISE_WATCH_FILES_GIT_REWRITTEN" ] || { IFS=:; hk fix $MISE_WATCH_F
 All hooks (and watch files) receive:
 - `MISE_ORIGINAL_CWD` — user's working directory at hook fire
 - `MISE_PROJECT_ROOT` — detected project root
+- `MISE_ENV` — the active environments, if any, including ones selected with `-E` (2026.12.17). A `mise` command that a hook starts therefore loads the same `mise.<env>.toml` files; the same holds for bootstrap hooks and a tool's `postinstall`/`preuninstall`/`postuninstall` (a `MISE_ENV` in the tool's `install_env` still wins for its `postinstall`)
 
 `[hooks]` entries additionally receive:
 - `MISE_CONFIG_ROOT` — root of the **config file that defines the hook** (distinct from the project root)
@@ -158,7 +159,7 @@ echo "$MISE_UNINSTALLED_TOOLS" | jq -r '.[] | "\(.name)-\(.version)"' |
 
 > **When uninstall hooks run:** once per batch of removals — `mise uninstall`, `mise prune`, `mise unuse` (when it removes a version), and the versions `mise upgrade` replaces (immediately with `--prune`, otherwise when a later command prunes them after `upgrade.prune_after`, as a separate hook pair). **Not** when a tool is only dropped from config while its version stays installed, on `mise install --force`, or on `mise plugins uninstall --purge`. They can fire from any directory and a project's hooks run only when the cwd is inside it, so put cleanup that must always run in **global** config. A failing `preuninstall` warns and doesn't stop the removal; after a failed removal, `postuninstall` still runs for the versions that were removed. `--dry-run` prints them; `--no-hooks` skips them.
 
-> `preinstall`/`postinstall` run with the **project root as CWD** even when `mise install` was invoked from a subdirectory — the invocation dir is still in `MISE_ORIGINAL_CWD`. A project's install hooks run only when the cwd is inside that project. `preinstall` does not see `[env]` entries that use `tools = true`. `mise install --dry-run` prints install hooks without running them. Since **2026.10.18** `[hooks].postinstall` runs against the **just-installed** version. Don't use `postinstall` to restart services after `mise upgrade` — it can run before the upgrade finishes.
+> `preinstall`/`postinstall` run with the **project root as CWD** even when `mise install` was invoked from a subdirectory — the invocation dir is still in `MISE_ORIGINAL_CWD`. A project's install hooks run only when the cwd is inside that project. `preinstall` does not see `[env]` entries that use `tools = true`. `mise install --dry-run` prints install hooks without running them. Since **2026.10.18** `[hooks].postinstall` runs against the **just-installed** version. Don't use `postinstall` to restart services after `mise upgrade` — it can run before the upgrade finishes; run the server under pitchfork watching the tool's `latest` directory instead (see [Restart after an upgrade](daemons.md#restart-after-an-upgrade)).
 
 Tool-level `postinstall` additionally receives:
 - `MISE_TOOL_NAME` — tool identifier (e.g., `node`)
@@ -167,6 +168,8 @@ Tool-level `postinstall` additionally receives:
 - `MISE_CONFIG_FILE` — the exact config file that declared the tool
 - `MISE_CONFIG_ROOT` / `MISE_PROJECT_ROOT`
 - plus that tool's `install_env` values
+
+**Bootstrap plugin hooks** (package manager and settings plugins, `mise-tools` skill, `references/bootstrap.md`) are not `[hooks]`: since 2026.12.17 they receive the loaded config's `[env]` (including unsets; not `tools = true` directives) and `MISE_ENV`. Their `PATH` has the global config's tools and shims, not the project's tools or `_.path`.
 
 ### Per-Tool postinstall (not a hook)
 

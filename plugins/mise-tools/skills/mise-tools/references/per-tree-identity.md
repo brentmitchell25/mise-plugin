@@ -236,14 +236,21 @@ Save it as `~/.config/mise/tasks/identity`, make it executable, and run `mise ru
 
 The same steps reproduced in isolation: a command after `cd` into an override tree still saw the start tree's values.
 
-**Fix (recommended): run `mise hook-env` before every command.** This is mise's documented Claude Code setup (the "Coding agents" docs page, mise 2026.11.7, tested upstream). Claude Code sources the file named by `$CLAUDE_ENV_FILE` before each Bash command, and only `SessionStart`, `Setup`, `CwdChanged`, and `FileChanged` hooks can write to it. Copy the `SessionStart` hook from that docs page into `~/.claude/settings.json` (or a project's `.claude/settings.json`). It appends one line to `$CLAUDE_ENV_FILE` that evaluates the output of `mise hook-env -s bash`.
+**Fix (recommended): run `mise hook-env` before every command.** Claude Code sources the file named by `$CLAUDE_ENV_FILE` before each Bash command, and a `SessionStart` hook can write to it. Two ways to get that hook (docs: `https://mise.jdx.dev/agents/shells.html`):
+
+- **mise's own plugin (2026.12.18):** `/plugin marketplace add https://mise.jdx.dev/claude-code/marketplace.json`, then `/plugin install mise@mise`, and start a new session. It adds the hook (picks bash or zsh itself, does nothing when `mise` isn't on the agent shell's PATH) and a short skill pointing at the docs built into your mise. It doesn't install mise or tools and never trusts config. Remove a hand-added hook, or `hook-env` can run twice. Each `CLAUDE_CONFIG_DIR` has its own plugins, so install it in every tree that sets one. Cloud sessions: add `jdx/mise` as a marketplace on claude.ai, install `mise` from it, and put `npm install -g mise` in the environment's setup script.
+- **By hand:** copy the `SessionStart` hook from that page into `~/.claude/settings.json` (or a project's `.claude/settings.json`). It appends one line to `$CLAUDE_ENV_FILE` that evaluates the output of `mise hook-env -s bash`.
+
+> **Name clash:** that plugin is also named `mise`, like the plugin in this marketplace. Both install and upstream's hook runs either way, but two `mise:mise` skills collide and only the **first installed** one is offered (observed with mise's plugin 1.0.1 next to this one). To keep this skill and upstream's hook, install this one first; or skip mise's plugin and add the hook by hand.
 
 - The appended line (use `-s zsh` if Claude Code runs zsh) runs before **every** command, so it follows `cd`: the next command after `cd ~/work` gets the work tree's `[env]` and tools, and leaving the tree removes them. Unlike shims, the values are real shell variables — `echo $GH_CONFIG_DIR` and non-mise binaries (system `git`, `curl`) see them. In a non-interactive bash with no `mise activate`, running `hook-env` in tree A, then `cd` to tree B (still A's values), then `hook-env` again switched to B's values, and `hook-env` after `cd /` unset them (verified on mise 2026.11.13 — a simulation, not a live Claude Code session).
 - It does **not** refresh mid-command: in `cd sub && node --version`, `node` is still the parent tree's. When nothing changed since the last command, `hook-env` prints nothing and costs a few milliseconds.
-- The line must find `mise`. If `~/.local/bin` isn't on the agent shell's PATH, write the absolute path (`~/.local/bin/mise hook-env -s bash`).
+- The line must find `mise`. If `~/.local/bin` isn't on the agent shell's PATH, add it, or use the hand-written hook with the absolute path (`~/.local/bin/mise hook-env -s bash`).
 - For a **fixed** environment for the whole session instead, write `mise env -s bash >> "$CLAUDE_ENV_FILE"` once — evaluated in the start directory, it does not follow `cd`.
 - mise doesn't install missing tools here (run `mise install` first), and an untrusted config is not loaded. Worktrees need nothing extra — `hook-env` reads whichever directory the command runs in.
 - Restart the agent session after editing `settings.json`.
+
+**Other agents (2026.12.20):** mise ships plugins for them (install steps on the same page). OpenCode and Pi load the tree's env into each command with `mise env --json --require-trust`: only explicitly trusted config, even in CI; it adds and overrides variables but can't unset inherited ones, so `GH_CONFIG_DIR` inherited from the tree the agent was launched in stays. Codex, Copilot CLI, and Cursor get only a skill telling the agent to use `mise exec`/`mise run`.
 
 **Alternative: shims-only activation** — for agents without a per-command env-file hook (Codex runs commands through the login shell). Use it when `CLAUDECODE` is set (Claude Code sets it to `1` in the shells it spawns):
 
@@ -268,5 +275,5 @@ Each shim resolves the tool **and** the `[env]` of its current directory for tha
 - Route commit identity with `includeIf "gitdir:…"` plus `hasconfig:remote.*.url:` rules, with personal exceptions last
 - Use `NPM_CONFIG_USERCONFIG = "{{ config_root }}/.npmrc"` for a per-tree npm/pnpm user config
 - Use `CLAUDE_CONFIG_DIR` for a per-tree Claude Code login. It is read when `claude` starts
-- In Claude Code, add the `SessionStart` hook from mise's "Coding agents" docs page; for agents without such a hook, use `mise activate <shell> --shims` when `CLAUDECODE` is set. Restart agent sessions afterwards
+- In Claude Code, install mise's `mise@mise` plugin or add its `SessionStart` hook by hand; for agents without such a hook, use `mise activate <shell> --shims` when `CLAUDECODE` is set. Restart agent sessions afterwards
 - Check any directory with `mise run identity --strict`

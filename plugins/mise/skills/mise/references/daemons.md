@@ -3,6 +3,8 @@
 **Contents**
 
 - [Declaring Daemons](#declaring-daemons)
+- [Daemon Templates](#daemon-templates)
+- [Restart After an Upgrade](#restart-after-an-upgrade)
 - [Tasks That Require Daemons](#tasks-that-require-daemons)
 - [Groups, Namespaces, and Cross-Project Daemons](#groups-namespaces-and-cross-project-daemons)
 - [Shared Server Providers ([daemon_providers])](#shared-server-providers-daemon_providers)
@@ -60,6 +62,7 @@ port = 5433
 
 | Field | Type | Notes |
 |-------|------|-------|
+| `extends` | string | **2026.12.16.** Name of a [daemon template](#daemon-templates) to inherit keys from. |
 | `run` | string | Long-running command. Use `exec` so it receives stop signals directly. Mutually exclusive with `task`/`preset`. Since **2026.10.1** it may use `{{ env.X }}` / `{{ vars.X }}` (rendered by `mise x` at launch; `[env]` values are never written into the generated pitchfork file; needs pitchfork > 2.29.0). Pitchfork's own `{{ port }}`/`{{ url }}` still work. |
 | `task` | string | mise task to supervise. `args` requires it. mise is already the entry point, so it is not wrapped again unless `init` is also set. |
 | `args` | string[] | Passed to the task after `--`. Requires `task`. |
@@ -72,13 +75,40 @@ port = 5433
 | `options` | table | Preset-specific options. |
 | `data_dir` | string | Persistent preset data directory (or the host side of a container's `data_mount`), relative to the declaring project root or absolute. Defaults to mise state storage. |
 | `main_checkout` | bool | **2026.12.8.** In a linked worktree, use the main checkout's daemon. Not with `provider` or `project`. See [Ports and Worktrees](#ports-and-worktrees). |
-| `proxy` | string \| bool | Reverse-proxy hostname label; `false` opts out, `true` uses the daemon's name. Only a daemon with a port is routed. |
+| `proxy` | string \| bool | Reverse-proxy hostname label; `false` opts out, `true` uses the daemon's name, `"@"` serves the daemon at the checkout's own address (see [Ports and Worktrees](#ports-and-worktrees)). Only a daemon with a port is routed. |
 | `proxy_tls` | enum | `terminate` \| `passthrough`. |
 | `proxy_idle_timeout` | duration \| `false` | **2026.9.18** (pitchfork ≥ 2.27.0). Stop a **proxy-started** daemon after this long without traffic (`"30m"`, `"1h"`). Explicit starts (`mise daemons start`, shell hook, `boot_start`) and their deps are exempt; dependencies without their own value inherit the requester's; `false` (or `"0"`) exempts even from a global default (`PITCHFORK_PROXY_IDLE_TIMEOUT`). Open connections count as activity; direct-port traffic does not. |
 
-Readiness is configured with pitchfork's own fields (`ready_port`, `ready_cmd`, `health_cmd`, `auto`, …). Since 2026.10.5 `ready_cmd`/`health_cmd` run **through `mise x`** (so project tools are on PATH) and may be argument arrays; `depends` references are rewritten to full daemon IDs. `auto = ["start", "stop"]` starts/stops daemons with the shell (needs `experimental` in **global** config). A preset daemon (and a `[daemon_providers]` entry) also accepts `tool`, which installs the server from a different tool than the preset's default. Readiness checks apply **after** `init`, so anything waiting on the daemon also waits for setup. Since **2026.12.4** a **preset** daemon waits at most **5 minutes** for its `ready_cmd` (first-start initialization and `init` steps included), then stops the daemon and reports failure — override with `ready_cmd = { run = "…", timeout = "15m" }`. Custom daemons have no deadline unless the check sets `timeout`. A task-backed daemon's `task =` resolves like `mise run` in the daemon's project (`dev:core` own project, `//other/project:dev:core` another; 2026.12.1). Since 2026.12.6 mise uses a pitchfork already on `PATH` or in an installed tool's bin dir before installing one (a version requested in `[tools]` is installed if missing).
+Readiness is configured with pitchfork's own fields (`ready_port`, `ready_cmd`, `health_cmd`, `auto`, …). Since 2026.10.5 `ready_cmd`/`health_cmd` run **through `mise x`** (so project tools are on PATH) and may be argument arrays; `depends` references are rewritten to full daemon IDs. `depends` may name a daemon that a **parent config** declares, such as a monorepo root's (2026.12.16). `hooks` passes through to pitchfork: `hooks = { on_ready = "mise run ide:datasource" }` runs after each start that passes readiness (not when already running), in the background with output discarded and failures ignored; it sees the daemon's exported variables plus `PITCHFORK_PORT`, so make it safe to repeat. `auto = ["start", "stop"]` starts/stops daemons with the shell (needs `experimental` in **global** config). A preset daemon (and a `[daemon_providers]` entry) also accepts `tool`, which installs the server from a different tool than the preset's default. Readiness checks apply **after** `init`, so anything waiting on the daemon also waits for setup. Since **2026.12.4** a **preset** daemon waits at most **5 minutes** for its `ready_cmd` (first-start initialization and `init` steps included), then stops the daemon and reports failure — override with `ready_cmd = { run = "…", timeout = "15m" }`. Custom daemons have no deadline unless the check sets `timeout`. A task-backed daemon's `task =` resolves like `mise run` in the daemon's project (`dev:core` own project, `//other/project:dev:core` another; 2026.12.1). Since 2026.12.6 mise uses a pitchfork already on `PATH` or in an installed tool's bin dir before installing one (a version requested in `[tools]` is installed if missing).
 
-> **Minimum pitchfork versions:** 2.25.0 base · 2.26.0 proxy · 2.27.0 `proxy_idle_timeout` · 2.28.0 task daemons · 2.30.0 `{{ env.X }}`/`{{ vars.X }}` in `run`. Docs split into `/daemons/{data,presets,sharing,worktrees}.html`.
+> **Minimum pitchfork versions:** 2.25.0 base · 2.26.0 proxy · 2.27.0 `proxy_idle_timeout` · 2.28.0 task daemons · 2.30.0 `{{ env.X }}`/`{{ vars.X }}` in `run`, templated `image` · 2.39.0 `proxy = "@"`, `primary_label` · 2.41.0 `[daemons_settings] label`. Docs split into `/daemons/{data,presets,sharing,worktrees}.html`.
+
+### Daemon Templates
+
+**2026.12.16.** `[daemon_templates.<name>]` holds keys that several daemons share; a daemon takes them with `extends`. A template starts nothing on its own.
+
+```toml
+[daemon_templates.registry]
+port = { auto = true, base = 5432 }
+proxy = false
+env = { POSTGRES_PASSWORD = "dev" }
+ready_cmd = "{{ runtime }} exec {{ container }} pg_isready -U postgres"
+
+[daemons.db]
+extends = "registry"
+image = "registry.example.com/team/db:3"
+
+[daemons.reporting]
+extends = "registry"
+image = "registry.example.com/team/reporting:7"
+port = { auto = true, base = 5532 }
+env = { POSTGRES_DB = "reporting" }        # merged with the template's env
+```
+
+- **Merge:** a key on the daemon replaces the template's (lists such as `init` and `runtime_args` included); `env`, `ports`, and `options` merge by key.
+- **Not allowed in a template:** `extends` (no chaining), `project`, `provider`, `resource` — config load fails.
+- **Lookup:** the project, a parent directory, or global config; for one name the highest-precedence file wins. An unknown name is an error.
+- A global template serves every project (relative paths resolve against the project that extends it), but teammates need it too. `auto` ports offset linked worktrees, not separate repositories, so give projects that run together non-overlapping `base` values.
 
 ### Tasks That Require Daemons
 
@@ -98,6 +128,7 @@ Use a string for one, a list for several, or `true` for every daemon in the task
 - Startup is part of **dependency handling**: `--skip-deps` and `task.skip_depends` skip it.
 - `--dry-run` validates names and the experimental setting, and reports what would start without starting anything.
 - **Safe mode blocks task daemon startup.**
+- **Stop after the run (2026.12.16):** `daemons = [{ name = "api", stop = "after" }, "postgres"]` (or a single table) stops `api` when the whole run ends — `depends_post` included; success, failure, `--timeout`, or Ctrl-C. `"after"` is the only value. It stays up if you started it yourself, if any task in the same or an overlapping run requires it without `stop = "after"`, or if a daemon that stays up depends on it. Its own `depends` keep running unless listed with `stop = "after"` too. Overlapping runs share it and the last one stops it, including runs waiting on a task `lock` and worktrees sharing a `main_checkout` daemon (2026.12.20; all runs need that version). `SIGTERM`/`SIGKILL` on mise leaves the daemon running.
 - In a monorepo each task resolves daemon names in its own project's hierarchy, including inherited declarations. `true` covers only the project's own daemons — it never reaches into a referenced project.
 - Inspect with `mise tasks info <task>`.
 
@@ -128,9 +159,12 @@ Members must be daemons or groups **in the same project** — a group can never 
 [daemons_settings]
 namespace = "services"            # fixed pitchfork namespace, else derived from dir name + path hash
 namespace_per_worktree = true     # default; appends a 16-hex suffix in a linked git worktree
+label = "billing"                 # 2026.12.17 (pitchfork ≥ 2.41.0): hostname project label only
 ```
 
 A daemon's full ID is `<namespace>/<name>`. Namespace resolution order: `[daemons_settings].namespace` → the project's `pitchfork.toml` → the generated default. Stop the project's daemons before changing its namespace. `[daemons_settings]` **merges per key** across config files (unlike `[daemons.<name>]`, where a higher-precedence declaration replaces the whole definition). **Global and system config cannot set `[daemons_settings]`** — mise ignores those tables with a warning.
+
+`label` lets several repositories share one hostname (`api.billing.localhost`, `web.billing.localhost`): set the same `label` in each and keep their namespaces distinct, since daemon IDs still use `namespace`. Give daemons distinct names or `proxy` labels — a duplicate is routed for neither. Projects inheriting a `namespace` from a parent config share its hostname label; give their daemons distinct names (moving an already-registered namespace needs a pitchfork newer than 2.39.0).
 
 ```toml
 # run a daemon defined in another checkout
@@ -278,6 +312,8 @@ There are **511 worktree offsets**. With defaults, PostgreSQL uses 5433–5943 i
 
 Custom daemons with a port export `<NAME>_PORT` (uppercased, punctuation → underscores): `[daemons.api]` → `API_PORT`, `[daemons.web-ui]` → `WEB_UI_PORT`. Names that would collide (`web-ui` vs `web_ui`, or any two non-preset daemons that would export the same `*_PORT`, such as `api` with `ports.http` and a daemon named `api-http`) or start with a digit get no variable and a warning — the daemon still runs, and pitchfork still injects `$PORT`. Independent clones and non-Git projects keep the base port; worktrees of a bare repo all get offsets.
 
+For a server mise doesn't run as a daemon, the `worktree_slot` template filter (2026.12.16) returns the same slot auto ports use — `0` in the main checkout, `1`–`511` in a linked worktree: `PORT = "{{ 3000 + (config_root | worktree_slot) }}"` in `[env]`. Not available in safe mode.
+
 **Share one daemon across worktrees (`main_checkout = true`, 2026.12.8):** linked worktrees use the main checkout's daemon — one process, port, and data directory, with the same exported `PGPORT`/`DATABASE_URL`/`<NAME>_URL`. Other daemons stay per worktree.
 
 ```toml
@@ -291,6 +327,7 @@ main_checkout = true
 - `start`/`stop`/`restart`/`logs` act on the shared daemon, so stopping it affects every worktree.
 - The main checkout's declaration is the one that runs; it must declare the same name and be trusted. A bare-repo worktree warns and runs its own.
 - Data isn't separated per checkout — use [shared providers](#shared-server-providers-daemon_providers) for that.
+- **Nested worktrees (2026.12.16):** a worktree inside its main checkout (e.g. `.claude/worktrees/fix`) inherits that checkout's tools, env, and tasks, but **not its daemons** unless they set `main_checkout = true` (on the nearest declaration, `mise.local.toml` included). Daemons from configs above the main checkout and `project` references are inherited as usual.
 
 **Named ports on custom daemons (2026.11.6)** — a `run`/`task` daemon (e.g. a Docker Compose stack) can declare several ports; an allocated one needs its own `base`:
 
@@ -351,4 +388,23 @@ mise daemons prune [-n]      # drop state from deleted project directories
 
 > `mise daemons start|restart|register` implicitly trust the project config (like `mise run`); safe mode refuses `mise daemons` and ignores daemon declarations.
 
-Hostnames are `<proxy>.<project>.<tld>` in the primary checkout and `<proxy>.<worktree>.<project>.<tld>` in a linked worktree.
+Hostnames are `<proxy>.<project>.<tld>` in the primary checkout and `<proxy>.<worktree>.<project>.<tld>` in a linked worktree:
+
+- **Project:** `[daemons_settings] label`, else `namespace` without its worktree suffix, else the primary checkout's directory name (a namespace read from a pitchfork file isn't used).
+- **Worktree:** the linked worktree's directory name; override with `worktree_label` in a pitchfork file there (e.g. `pitchfork.local.toml`). The primary checkout has none unless a pitchfork file sets `primary_label` (pitchfork ≥ 2.39.0). Both accept pitchfork templates (2026.12.17).
+- **`proxy = "@"` (2026.12.17, pitchfork ≥ 2.39.0):** drops the daemon component (`https://shop.localhost`, `<NAME>_URL` follows), and with pitchfork's `proxy.wildcard` (default on) unclaimed subdomains such as `acme.shop.localhost` reach it. One daemon per checkout; if two ask, neither gets a URL.
+
+### Restart After an Upgrade
+
+`mise up` doesn't restart a running server. Run it as a pitchfork daemon (≥ 2.39, supervisor running) that watches the tool's `latest` directory, for a globally declared tool:
+
+```toml
+# ~/.config/pitchfork/config.toml
+[daemons.my-server]
+run = "my-server serve"
+mise = true
+boot_start = true
+watch = ["~/.local/share/mise/installs/github-acme-my-server/latest"]
+```
+
+The directory name doesn't always match the tool name — list `installs/` to find it, and don't derive it from `mise where`. Start it once with `pitchfork start my-server`.

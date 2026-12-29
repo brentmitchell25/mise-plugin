@@ -25,7 +25,7 @@
         "daemons",
         "monorepo"
       ],
-      "version": "3.0.1"
+      "version": "3.1.0"
     },
     {
       "name": "mise-tools",
@@ -44,7 +44,7 @@
         "agent-skills",
         "developer-environment"
       ],
-      "version": "3.0.1"
+      "version": "3.1.0"
     }
   ]
 }

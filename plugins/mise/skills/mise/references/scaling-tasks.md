@@ -103,9 +103,9 @@ mise run --on devbox build
 
 **Requirements:** controller on Linux/macOS with OpenSSH; host has `sh`, `cksum`, `mktemp`, `tar`, `uname` (`ps`, `awk` to kill on timeout). No Windows on either side. **Every** task that runs, dependencies included, declares `sources`.
 
-**Refused before connecting** (also with `--dry-run`): no `sources`; `raw`/`interactive`/`--raw`; `secrets`/`--secrets`; `run` entries with `{task}`/`{tasks}`/`{parallel}` (use `depends`); `matrix`; `daemons`; global tasks; dirs/sources outside the project; `depends = ["VAR=x t"]`; `--allow-*`/`--deny-*`, `--shell`, `--tool`.
+**Refused before connecting** (also with `--dry-run`): no `sources`; `raw`/`interactive`/`--raw`; `secrets`/`--secrets`; `run` entries with `{task}`/`{tasks}`/`{parallel}` (use `depends`); `matrix`; `daemons`; global tasks; dirs/sources outside the project; `depends = ["VAR=x t"]`; `--allow-*`/`--deny-*`, `--shell`, `--tool`, `--flake`/`MISE_FLAKE`. A `[flake]` shell from `mise.toml` is prepared on the host: list `flake.nix`, `flake.lock`, and the files they read in `sources`, or pass `--no-flake`.
 
-**Sent:** source files (plus a file task's script), loaded project config, `mise.lock` and its `.mise/locks/` graphs (**2026.12.11**; a graph URL with credentials stops the run), and direct dependencies' outputs. Nothing else: no `.git`, no global config, no shell env except names in `cache.env` (and `global_env` for cached tasks). `pass_through_env` and secrets are not sent; a `_.file` dotenv must be in `sources`.
+**Sent:** source files (plus a file task's script), loaded project config, `mise.lock` and its `.mise/locks/` graphs (**2026.12.11**; a graph URL with credentials stops the run), and direct dependencies' outputs. Nothing else: nothing from `.git` (2026.12.18: not even through a symlink or separate git dir; a symlink into it arrives dangling), no global config, no shell env except names in `cache.env` (and `global_env` for cached tasks). `pass_through_env` and secrets are not sent; a `_.file` dotenv must be in `sources`.
 
 **Returned:** declared `outputs` replace the local ones on success (an output the task didn't produce is removed; `!` exclusions are kept). Undeclared writes are discarded. The temp dir under the host's `/tmp` is deleted after the run; installed tools and downloads stay.
 

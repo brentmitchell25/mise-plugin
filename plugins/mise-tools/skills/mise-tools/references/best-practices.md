@@ -30,9 +30,11 @@
 - In CI, cache `~/.cache/mise/downloads-cas` (verified) rather than installed tools, and `mise lock --platform …` every CI platform
 - Use `--no-global` (or `--project`) on `ls`, `outdated`, `upgrade`, and `tasks ls` to leave out global config
 - Anchor `version_regex` (`'^v\d+\.\d+\.\d+$'`) on github/gitlab/forgejo tools — it matches anywhere in the raw tag
-- Set `registry_index = "priority"` on `pypi:` tools whose `registry_url` index hosts only your own packages
+- Set `registry_index = "priority"` on `pypi:` tools whose `registry_url` index hosts only your own packages — since 2026.12.17 a per-tool `registry_url` replaces PyPI for installs too
 - Upload `mise audit --format sarif` to GitHub code scanning, and use `mise audit --monorepo` to check every config root
 - Put cleanup for one tool in its own `postuninstall` option
+- Write a digits-only or hex-looking Git tag as `refs/tags/<tag>` on Git-installed `npm:`/`pypi:`/`pipx:` tools — a possible commit ID needs `mise trust` (2026.12.17)
+- Set `min_version` before sharing `exclude_bins`, `[tool_alias]` `os` lists, or `[completions]` `file`/`files` — older mise rejects or ignores them
 
 **Don't:**
 
@@ -66,7 +68,11 @@
 - Write macOS preferences as `[bootstrap.settings.macos.*]` (2026.11.8) once every machine runs that mise — older mise ignores the new spelling; launchd agents stay under `[bootstrap.macos.launchd.agents]`
 - Use unprefixed `[bootstrap.packages]` keys (`git = "latest"`, with `names = { apt = …, dnf = … }`) for cross-distro setups, and `system_packages.prefer` to choose the manager
 - Replace `[bootstrap].config_roots` bundles with `conf.d` folder fragments
-- Order dependent dotfiles with `depends` (an `fnox` entry that needs a key a group writes first)
+- Order dependent dotfiles with `depends` (an `fnox` entry that needs a key a group writes first); mark one that runs a `[tools]` program `requires_tools = true` (2026.12.19)
+- Use `skip = true` to leave an inherited bootstrap entry alone on one machine, and `state = "absent"` to remove it (2026.12.16)
+- Attach reload commands to `[bootstrap.files]` with `on_change` (2026.12.16), written to be safe to rerun
+- Apply a `prune = true` merge entry once before deleting keys from its source (2026.12.19)
+- Turn on `system_packages.pacman_full_upgrade` on Arch so `--update` isn't a partial upgrade
 
 **Don't:**
 
@@ -77,6 +83,8 @@
 - Use `mise bootstrap --from-git` — renamed to `--adopt`, **removed in 2026.10.0** (now an unknown-flag error)
 - Use `state = "absent"` on `brew:`/`choco:`/… packages — only apt (2026.12.15), pacman, scoop, snap, zypper, macports (and dnf on rpm-ostree with `ostree = "layer"`) remove
 - Put `encrypt = true` on symlink/copy/template dotfile entries — it applies to `mode = "track"` only
+- Run `mise bootstrap` or `mise dot apply` with `CI` set expecting prompts — it answers them all (2026.12.21)
+- Commit a `mise.lock` with a locked `[bootstrap.plugins]` commit (`lockfile_version = 8`) before collaborators and CI are on mise **2026.12.16+**
 
 ### Agent Skills
 

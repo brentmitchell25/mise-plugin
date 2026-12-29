@@ -6,7 +6,7 @@
 
 > The usage-field rule in `SKILL.md` applies to every task example in this file.
 
-Dates below come from mise's own `deprecated_at!` macros and `settings.toml` (`deprecated_warn_at` / `deprecated_remove_at`) at v2026.12.15 (the `deprecated_at!` calls and the 29 `settings.toml` entries were diffed against v2026.12.6; the earliest remaining removal is 2027.2.0) — the docs disagree with the source in places, and the source wins.
+Dates below come from mise's own `deprecated_at!` macros and `settings.toml` (`deprecated_warn_at` / `deprecated_remove_at`) at v2026.12.21 (the `deprecated_at!` calls and the 29 `settings.toml` entries are unchanged since v2026.12.15; the earliest remaining removal is 2027.2.0) — the docs disagree with the source in places, and the source wins.
 
 | Removal | What | Migrate to |
 |---------|------|------------|
@@ -111,6 +111,12 @@ Dates below come from mise's own `deprecated_at!` macros and `settings.toml` (`d
 - **2026.12.8** — `aqua.registries` and `url_replacements` merge across config files · a global `lockfile_platforms` adds to a project lockfile's platforms instead of replacing them · safe mode ignores a project release age shorter than the global one · exporting `CARGO_HOME=~/.cargo` / `RUSTUP_HOME=~/.rustup` no longer selects mise's own rustup (set `rust.cargo_home` / `rust.rustup_home`) · task `sources` starting with `^` are upstream globs (`./^name` for a literal) · raw macOS defaults strings containing `{{`, `{%`, or `{#` are templates · `state = "absent"` no longer protects a package from `bootstrap packages prune`.
 - **2026.12.9** — `mise use`/`set`/`unset`/`tasks add` trust only the file they write · `--help` and dry runs no longer trust · untrusted remote task files get no netrc login · a registry HTTP-backend tool's `headers` go only to their own host · `mise status` (12.11), `sbom` (12.9), `packages` and `nix` (12.15) are built-in commands — run same-named tasks with `mise run <name>`.
 - **2026.12.11** — with bun as the npm package manager, bun's default trusted packages no longer run scripts without `allow_builds`.
+
+**Breaking changes in the 2026.12.16 – 2026.12.21 line:**
+- **2026.12.16** — `idiomatic_version_file_enable_tools` combines across config files · `auto_env = true` also loads distro-family and `wsl` files · a linked worktree nested in its main checkout uses the main checkout's daemons only with `main_checkout = true` · a root `--affected` `global_inputs`/input-group entry meant to match every project needs `**/name` · lockfiles with bootstrap plugin pins are `lockfile_version = 8`.
+- **2026.12.17** — scripts, `make`, and wrappers no longer trust a project silently · `CI=false`/`0`/empty is not CI · git-installed `npm:`/`pypi:`/`pipx:` tools at commit-like refs need trust · `.pkg`/`.dmg` downloads are unpacked (`format = "raw"` keeps the file) · a per-tool PyPI `registry_url` replaces PyPI for installs · `arbitre@2` no longer resolves.
+- **2026.12.19** — `git describe`-style versions need trust · a `mise dot apply`/`diff`/`status` path that matches nothing fails · nested macOS sandboxes must agree on env restriction · dotfile `exec()` finds mise-managed tools first.
+- **2026.12.21** — `mise use` saves the tools that installed when another fails · `yes`/`CI` answer `mise dot`/`bootstrap` prompts · `[deps.<name>.upgrade]` named `docker`, `github-actions`, `git-submodule`, or `nix` is ignored.
 
 **Undated deprecations:** `[alias]` → `[tool_alias]` (now prints a warning) · `asdf_compat` (no longer supported) · `go.set_gopath` (set `GOPATH` in `[env]`) · `idiomatic_version_file` / `idiomatic_version_file_disable_tools` → `..._enable_tools` and `legacy_version_file*` → `idiomatic_version_file*` (these now have **no effect**) · `mise-env-fnox` plugin / `_.fnox-env` → `[secrets.fnox]` · `mise tasks run` (hidden) → `mise run` · `mise bootstrap dotfiles` (hidden) → `mise dot` · `npm.bun` → `npm.package_manager` · `profile`/`MISE_PROFILE` → `MISE_ENV` · monorepo automatic filesystem discovery → explicit `config_roots` · registry shorthands `localstack` → `lstk`, `actionlint` and `jactionlint` → `arbitre` (2026.12.11), `mprocs` → `dekit` (alias kept, 2026.10.5), `opencode` and `native-sdk` moved to npm (and `mbx` now means `mr-boxington`).
 

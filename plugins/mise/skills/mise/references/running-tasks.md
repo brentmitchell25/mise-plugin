@@ -70,7 +70,7 @@
 | `--matrix <TOOL=V,…>` / `--matrix-json` | — | **2026.12.9, experimental.** [Matrix runs](scaling-tasks.md#matrix-runs) |
 | `--shard <K/N>` | — | **2026.12.10, experimental.** [Sharding](scaling-tasks.md#sharding---shard) |
 | `--on <HOST>` | — | **2026.12.10, experimental.** [Remote execution](scaling-tasks.md#remote-execution---on) over SSH |
-| `--flake[=FLAKE]` / `--no-flake` | — | **2026.12.15, experimental.** Layer a Nix flake (`mise-tools` skill, `references/nix.md`) dev shell over the task env |
+| `--flake[=FLAKE]` / `--no-flake` | — | **2026.12.15, experimental.** Layer a Nix flake (`mise-tools` skill, `references/nix.md`) dev shell over the task env; a project can select one with `[flake]` in `mise.toml` (2026.12.19) |
 | `--tool TOOL@VERSION` | `-t` | Additional tools beyond mise.toml |
 | `--no-timings` | — | Hide per-task elapsed time; overrides `MISE_TASK_TIMINGS=1` (`--timings` still works but is hidden from help) |
 | `--timeout DURATION` | — | Task timeout (e.g., `30s`, `5m`) |

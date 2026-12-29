@@ -1,6 +1,6 @@
 {
   "name": "mise-tools",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "description": "mise skill for Claude covering what mise installs: dev tool management across 20 backends including packslip, pypi, and nix, lockfiles, shims, automatic tool updates, upgrade pull requests, vulnerability audits and SBOMs, native packages, project dependencies, machine bootstrap with remote SSH provisioning, dotfiles and dotfile groups, dotfiles history, OCI images, agent skills, and per-directory git, gh, npm, and Claude Code accounts. Companion to the mise plugin, which covers tasks, environments, and settings.",
   "author": {
     "name": "Brent Mitchell"

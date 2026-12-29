@@ -59,8 +59,22 @@
 | `matrix` | `{tool: string[]}` | — | **2026.12.9, experimental.** Run once per combination of tool versions. See [Matrix Runs](scaling-tasks.md#matrix-runs). |
 | `packages` | `{name: version}` | — | **2026.12.15, experimental.** Native libraries for this task; needs a lock entry (`mise lock`). See Native Packages (`mise-tools` skill, `references/packages.md`). |
 | `vars` | `table` | — | Task-local vars that override `[vars]` |
-| `daemons` | `bool \| string \| string[]` | — | **Experimental (2026.9.12+).** Project daemons that must be running and ready before the task body runs. `true` = every daemon in this project's `[daemons]`. See [Tasks That Require Daemons](daemons.md#tasks-that-require-daemons). |
+| `daemons` | `bool \| string \| {name, stop?} \| (string \| {name, stop?})[]` | `false` | **Experimental (2026.9.12+).** Project daemons that must be running and ready before the task body runs. `true` = every daemon in this project's `[daemons]`; names resolve in the task's own project config. `{ name = "api", stop = "after" }` (2026.12.16; `"after"` is the only value, other keys are a parse error) stops that daemon when the whole run ends, however it ends, if the run started it; overlapping runs share it and the last one stops it (2026.12.20). See [Tasks That Require Daemons](daemons.md#tasks-that-require-daemons). |
 | `secrets` | `string \| string[]` | — | **Experimental (2026.10.4).** fnox keys (`^[A-Za-z_][A-Za-z0-9_]*$`) granted to **this task only** — never inherited by `depends`, `depends_post`, or `run = [{ task }]` subtasks. Needs top-level `[secrets.fnox]` and `experimental = true`. See [Task-Scoped Secrets](#task-scoped-secrets-experimental). |
+| `mise_env` | `string` | — | **2026.12.17.** Config environments whose files give this task its `env`, `vars`, and `tools`, as `mise -E` would; see below. |
+
+**`mise_env`** picks the environment per task, so `mise run test` behaves like `mise -E test run test`:
+
+```toml
+[tasks.test]
+mise_env = "test"      # or "ci,test"; a literal string, not a template
+run = "rspec"          # env from mise.test.toml, MISE_ENV=test
+```
+
+- Applies to `run` and `skip_if`, and **replaces** any `-E`/`MISE_ENV`. `depends`, `depends_post`, and `run = [{ task }]` subtasks keep their own environment.
+- It does not load other task definitions: tasks, `[settings]`, and `[tool_alias]` backends in `mise.test.toml` are ignored.
+- Works in `#MISE mise_env="test"` headers, task templates, and `[monorepo.task_defaults]`. Added to a file task by a `[tasks.<name>]` block, it affects `run`, `skip_if`, and `dir`, while `description`, `sources`, and other fields rendered at script load keep the invocation's values.
+- Setting `MISE_ENV` in the task's `env` is different: config files are already chosen, so only the command and nested `mise` see it.
 
 #### Execution Context
 
@@ -86,7 +100,7 @@
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `sources` | `string \| string[]` | — | Input files (globs, `{a,b}` braces, `!` exclusions, `@group:name` refs, `!@gitignore` to drop git-ignored untracked files — 2026.11.10, see [Freshness](task-dependencies.md#freshness-with-sourcesoutputs)) |
-| `outputs` | `string \| string[] \| {auto: bool}` | `{auto: true}` (if `sources` set) | Generated files. Supports ordered `!` exclusions. `outputs = []` enables result-only caching. `{ auto = false }` is accepted and means the same as unset (2026.10.8). |
+| `outputs` | `string \| string[] \| {auto: bool}` | `{auto: true}` (if `sources` set) | Generated files. Supports ordered `!` exclusions. `outputs = []` enables result-only caching; without `cache` it makes the task run every time. `{ auto = false }` is accepted and means the same as unset (2026.10.8). |
 | `cache` | `{enabled, audit, sandbox, env, command_inputs}` | `{enabled=false, audit=false, sandbox=false, env=[], command_inputs=[]}` | **Experimental.** Task output artifact cache — see [Task Output Caching](task-caching.md#task-output-caching-experimental). `sandbox = true` (2026.11.14, Linux-enforced) confines a cached task to its declared inputs — see [Cache Sandbox](task-caching.md#cache-sandbox-cachesandbox). |
 | `rust_cache` | `bool \| {enabled?, verify?}` | `false` | 🔴 **Deprecated NO-OP** (removal 2027.8.14); an enabled value prints a migration warning. Use [mbx](task-caching.md#rust-compiler-action-cache--removed-rust_cache-is-a-no-op). |
 | `watch` | `{no_vcs_ignore: bool}` | — | `no_vcs_ignore = true` watches sources excluded by `.gitignore` (2026.8.0+) |
@@ -322,7 +336,7 @@ run = "pytest --cov"       # overrides the template's run
 | Behavior | Fields |
 |----------|--------|
 | **Full override** (task wins, no merging) | `run`, `run_windows`, `depends`, `depends_post`, `wait_for`, `sources`, `outputs`, `cache`, `output`, `alias`, `matrix`, `shard` |
-| **Override if set locally** | `dir`, `description`, `shell`, `timeout`, `silent`, `confirm`, `watch`, `daemons`, `lock`, `skip_if`, `retry`, `enable_tools`, `file` (`run` is ignored when either side sets `file`) |
+| **Override if set locally** | `dir`, `description`, `shell`, `timeout`, `silent`, `confirm`, `watch`, `daemons`, `mise_env`, `lock`, `skip_if`, `retry`, `enable_tools`, `file` (`run` is ignored when either side sets `file`) |
 | **Deep merge** (per key; task wins) | `tools`, `env`, `vars`, `packages` |
 | **Concatenated** | `usage` — **template's flags first, then the task's** (2026.9.11+) |
 | **Compose / combine** | sandbox `deny_*` (incl. `deny_unix`) compose — a task can't turn off a template's restriction; `allow_*` (incl. `allow_unix`), `pass_through_env`, and `tags` combine (template's entries first, then the task's) |
@@ -378,6 +392,7 @@ includes = [
 |-----|------|---------|-------|
 | `dir` | string | — | Default dir for all tasks in scope |
 | `shell` | string | — | Project-scoped default shell; task-level `shell` wins. `"mise"` is the [built-in shell](#built-in-shell-shell--mise) (2026.12.10, experimental) |
+| `project_tools_only` | bool | `false` | **2026.12.16.** Tasks get only tools declared by project config or the task itself — see below |
 | `cascade` | bool | `false` | Cascade `dir`, `shell`, `cache`, `global_inputs`, `global_env`, `global_pass_through_env`, `input_groups`, `includes`, `excludes`, and `rust_cache` to descendant config roots. A descendant's non-empty `global_inputs` replaces; `input_groups` merge by name (nearest wins); a descendant `cascade = false` stops inheriting. |
 | `includes` | string[] | the five default task dirs | Local paths, `git::` (experimental), or `oci::` refs; Tera-rendered. **Last entry wins** on name collision |
 | `excludes` | string[] | `[]` | Config-root-relative paths or globs excluded from **file-task discovery**. Task dirs are searched recursively and every non-mise `.toml` in them loads as a task file — exclude `pyproject.toml`/`Cargo.toml` copies this way. The closest config defining `excludes` replaces inherited ones; `excludes = []` clears them. |
@@ -387,6 +402,17 @@ includes = [
 | `global_pass_through_env` | string[] | — | **Experimental**; passed through without affecting cache keys |
 | `global_inputs` | string[] | — | **Experimental**; config-rooted patterns applied to every task; may use `@group:` refs |
 | `input_groups` | `{name: string[]}` | — | **Experimental**; referenced as `@group:name`, nestable |
+
+**`project_tools_only`** stops a task from silently relying on a tool that only your global config provides:
+
+```toml
+[task_config]
+project_tools_only = true
+```
+
+- Kept: tools declared by project config files (`mise.local.toml` included) and the task's `tools`. Dropped: tools declared only in global or system config, also through shims, `mise x`, and `mise env` inside the task, `shims.fallback_to_installed`, or an install dir already on `PATH`. A tool that needs another (`npm:` needs `node`) needs both declared.
+- The closest project config that sets it wins (a subdirectory can set `false`). Setting it in global config has no effect, and global/system tasks, daemons, and your shell are unaffected.
+- Only mise tools are limited: system programs such as `/usr/bin/git`, and `[env]` and settings from global config, still apply.
 
 > 🔴 **Breaking change (2026.7.14):** `unix_default_inline_shell_args`, `unix_default_file_shell_args`, `windows_default_inline_shell_args`, and `windows_default_file_shell_args` are now **global-config-only**. Project-local values are ignored, because local config is loaded before trust evaluation and an untrusted repo could otherwise influence how trusted commands execute. **Migration:** set `shell` per task, or use `task_config.shell` (added in 2026.7.15 precisely as the sanctioned replacement). Global config and `MISE_*` env vars still apply.
 

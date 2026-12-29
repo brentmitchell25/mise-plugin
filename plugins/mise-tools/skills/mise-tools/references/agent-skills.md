@@ -13,22 +13,23 @@
   - [Following Releases (version)](#following-releases-version)
   - [Patching a Fetched Skill (patches)](#patching-a-fetched-skill-patches)
   - [Local Skills (path:)](#local-skills-path)
+  - [npm Dependency Skills (node_modules:)](#npm-dependency-skills-node_modules)
   - [Locking Declared Skills](#locking-declared-skills)
   - [Upgrading Declared Skills](#upgrading-declared-skills)
   - [Safety](#safety)
 
-A skill is a directory holding `SKILL.md` and its supporting files, in the Agent Skills format. mise gets skills from three places: its own [built-in skill](#built-in-mise-skill), tools installed through the [`packslip:` backend](dev-tools.md#packslip-backend-preferred-where-available) that ship a skill matching their version, and (since **2026.12.3**, experimental) skills you declare in `[skills]` from GitHub (Enterprise included), any git repository, or a local directory. `mise skills sync` links them where your agent reads skills. Docs: `https://mise.jdx.dev/dev-tools/packslip-resources.html#skills`.
+A skill is a directory holding `SKILL.md` and its supporting files, in the Agent Skills format. mise gets skills from three places: its own [built-in skill](#built-in-mise-skill), tools installed through the [`packslip:` backend](dev-tools.md#packslip-backend-preferred-where-available) that ship a skill matching their version, and (since **2026.12.3**, experimental) skills you declare in `[skills]` from GitHub (Enterprise included), any git repository, an npm dependency, or a local directory. `mise skills sync` links them where your agent reads skills. Docs: `https://mise.jdx.dev/dev-tools/skills.html`.
 
 ### Skills Shipped by Tools
 
-mise knows which tool version is active, so it hands an agent the skill for exactly that version. The publisher declares the skill in the packslip release manifest; an installation from another backend does **not** acquire it. A skill comes from the artifact, a separate signed asset (which must match its signed digest), or the source repository at the release commit; fetching never runs the tool. A skill offered only as an `exec` command is generated at install time when `packslip.exec` is on.
+mise knows which tool version is active, so it hands an agent the skill for exactly that version. The publisher declares the skill in the packslip release manifest; an installation from another backend does **not** acquire it. A skill comes from the artifact, a separate signed asset (which must match its signed digest), or the source repository at the release commit; fetching never runs the tool. When the packslip lists per-file digests (packslip 1.13+), a changed repository file fails the install and unlisted files are left out (2026.12.19). A skill offered only as an `exec` command is generated at install time when `packslip.exec` is on.
 
 ```bash
 mise skills ls [--json]                    # skills the active tools (and [skills]) provide
 mise skills sync                           # link them where your agent looks (--dir, --prune, -g/--global)
 ```
 
-> Since **2026.10.1** a packslip install **fails** if a declared skill can't be fetched; the next install fetches only the missing skills. `mise skills ls`/`sync` name each declared-but-missing skill with the reason (`skills.fetch` off, exec-only with `packslip.exec` off, or a failed download — reinstall the tool). **usage 6.12** itself ships a version-matched skill: `mise use usage && mise skills sync`.
+> A packslip install fails when a declared skill is not found or doesn't match its digest. Since **2026.12.19** an unreachable or temporarily erroring skill host only warns: the tool (and its dependents) installs, and the next `mise install` fetches the missing skill. `mise skills ls`/`sync` name each declared-but-missing skill with the reason (`skills.fetch` off, exec-only with `packslip.exec` off, or a failed download — reinstall the tool). **usage 6.12** itself ships a version-matched skill: `mise use usage && mise skills sync`.
 
 Set the tool option `skills = false` (2026.12.8) to keep a tool but not its skills.
 
@@ -51,6 +52,10 @@ global_dirs = [".agents/skills", ".claude/skills", ".copilot/skills", ".codeium/
 auto_sync = true
 prune = true
 ```
+
+**`~/.claude/skills` link (2026.12.20):** with no directory settings, a global sync (automatic ones too) also symlinks `~/.claude/skills` to an existing `~/.agents/skills` (e.g. restored dotfiles); anything already at that path is left alone. To keep global skills out of Claude Code, set `skills.global_dirs = [".agents/skills"]` **before** the first global sync (existing links stay).
+
+**Monorepos (2026.12.18):** `mise install --monorepo` syncs the root and each `[monorepo].config_roots` project with that project's own config and settings (`auto_sync = false` opts one out); a project gets its own skills plus those of configs above it. A sync with `prune` run in one project alone removes other projects' links from a directory they share.
 
 mise no longer visits a directory you take off `skills.dirs` — remove its links yourself, or run `mise skills sync --dir <dir> --prune` with those skills removed.
 
@@ -91,7 +96,7 @@ path = "."                                     # single-skill repo with SKILL.md
 
 | Key | Type | Default | Notes |
 |-----|------|---------|-------|
-| `source` | string | — (required) | `github:owner/repo`; `github:host/owner/repo` for a host in the global `github.enterprise_hosts` (2026.12.7); `git::<url>` for any git repository, using git's own auth (2026.12.8); or `path:<dir>` for a [local skill](#local-skills-path) (2026.12.4) |
+| `source` | string | — (required) | `github:owner/repo`; `github:host/owner/repo` for a host in the global `github.enterprise_hosts` (2026.12.7); `git::<url>` for any git repository, using git's own auth (2026.12.8); `path:<dir>` for a [local skill](#local-skills-path) (2026.12.4); or `node_modules:<package>` for an [npm dependency's skill](#npm-dependency-skills-node_modules) (2026.12.17) |
 | `path` | string | `skills/<name>` | Directory in the repo holding `SKILL.md`; `"."` is the repo root; `"skills/*"` takes every child directory with a `SKILL.md` (2026.12.8) |
 | `ref` | string | default branch | Branch, tag, or commit. Can't be combined with `version` |
 | `version` | string | — | **2026.12.4.** Follow GitHub releases: `latest`, a version, or a prefix. Not available for `git::` sources |
@@ -169,6 +174,27 @@ source = "path:skills/release-notes"   # relative to the declaring file's config
 
 Nothing is fetched or locked — the agent sees edits at once; run `mise skills sync` after adding or renaming an entry. A source that goes through a link `mise skills sync` made is refused. `mise outdated` and `mise skills upgrade` ignore local skills, and `mise install` fails if the directory holds no `SKILL.md`. A skill kept inside one of the skill directories (`path:.agents/skills/release-notes`) stays there and is linked into the others.
 
+`mise install` reads the directory after installing tools and running their hooks, so a tool that writes its own skill can do so in `postinstall` and be linked on the first run (2026.12.18).
+
+### npm Dependency Skills (`node_modules:`)
+
+Added **2026.12.17**. Links a skill shipped inside a package your project already has, so it matches the installed version:
+
+```toml
+[skills.foo]
+source = "node_modules:@acme/foo"                         # node_modules/@acme/foo/skills/foo
+frontmatter.description = "Use when changing foo config."  # 2026.12.19
+
+[skills.toolkit]
+source = "node_modules:@acme/toolkit"
+path = "skills/*"                                          # every skill in the package
+```
+
+- Only named packages are looked at, in `node_modules` of the config root, then each parent up to the git root (hoisted and linked workspace packages work; Yarn PnP doesn't).
+- `path` behaves as for a repository. Nothing is fetched or locked, and `outdated`/`skills upgrade` skip these. `ref`, `version`, `exclude`, `patches` aren't supported; `frontmatter`/`frontmatter_remove` are (2026.12.19).
+- `mise install` before `npm install` just continues without the skill; run `mise skills sync` afterwards (e.g. from a `prepare` script), and again when a package adds, renames, or removes a skill.
+- With frontmatter keys, sync links an edited **copy** (`node_modules` untouched): run sync after each package upgrade, relative references outside the skill directory break, and mise doesn't warn when upstream changes an overridden key.
+
 ### Locking Declared Skills
 
 `mise.lock` pins each declared skill to a commit and a digest of the fetched files:
@@ -191,6 +217,7 @@ mise lock --bump     # move every tool and skill to the newest its config allows
 ```
 
 - 🔴 A lockfile that records a skill has **`lockfile_version = 6`**; older mise can't read it, so update everyone sharing the file first. Writing the first skill moves a v5 file to 6, removing the last moves it back; a lockfile older than 5 needs `mise lock --upgrade` first. See [Lockfiles](dev-tools.md#lockfiles-miselock).
+- For a public github.com skill locked here (or signed by a packslip), mise first asks mise-versions (`use_versions_host`) in one request and falls back to GitHub unless the files match the digest (2026.12.21).
 - `mise install` adds skills to an existing lockfile (or creates one with `lockfile = true`). With an entry, mise fetches that commit and fails if the files don't match the digest. An entry stands while `source`, `path`, `ref`, and `version` are unchanged. Under `locked`, a declared skill with no entry is an error; `locked_scopes` applies by the declaring config, and `[tool_config] locked` needs an entry for each of that root's skills.
 - Without a lockfile, mise remembers the commit a branch/tag/version first resolved to (no network) until you upgrade or change `ref`/`version`/`path`.
 - Fetched copies are shared across projects and made **read-only** (Linux/macOS). If they're changed anyway, `mise skills ls` reports the skill missing and the next `mise install` refetches, moving the edited files to `.<name>.edited-<n>`. Use `patches` to change a skill and keep upstream updates.
@@ -204,7 +231,7 @@ mise skills upgrade web-design-guidelines
 mise outdated                      # lists skills as skill:<name> (--json: a shadowed global one is skill:<name>:global)
 ```
 
-An upgrade re-resolves `ref`/`version`, fetches the new commit, and records it in `mise.lock`; a `ref` that is a full commit SHA never moves. Links follow with `skills.auto_sync`, otherwise run `mise skills sync` (`--global` for global skills). **`minimum_release_age`** (24h by default) holds back new releases (by publish date) and new branch commits (by commit date, reading at most 1000 commits); a release named in full is taken whatever its age. Override with `--minimum-release-age 0s` or `minimum_release_age_excludes = ["github:owner/repo"]`.
+An upgrade re-resolves `ref`/`version`, fetches the new commit, and records it in `mise.lock`; a `ref` that is a full commit SHA never moves. Links follow with `skills.auto_sync`, otherwise run `mise skills sync` (`--global` for global skills). Since 2026.12.16, `skills upgrade`, `upgrade`, and `lock` warn once when upstream changed a `SKILL.md` key that `frontmatter`/`frontmatter_remove` overrides, showing old and new values (not `--dry-run` or `outdated`). **`minimum_release_age`** (24h by default) holds back new releases (by publish date) and new branch commits (by commit date, reading at most 1000 commits); a release named in full is taken whatever its age. Override with `--minimum-release-age 0s` or `minimum_release_age_excludes = ["github:owner/repo"]`.
 
 ### Safety
 
