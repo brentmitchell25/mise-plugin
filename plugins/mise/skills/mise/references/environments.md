@@ -159,7 +159,6 @@ Plugins can register custom `_.<name>` directives (the TOML table lands in the p
 [env]
 _.my-plugin = {}
 _.my-plugin = { option1 = "value1", option2 = "value2" }
-_.vault-secrets = { vault_url = "https://vault.example.com", secrets_path = "secret/myapp" }
 ```
 
 mise loads the plugin, calls its `MiseEnv` hook for env vars and `MisePath` hook for PATH entries, and applies them on `mise env` / shell integration.
@@ -295,7 +294,7 @@ Redaction requires a non-`raw` output mode — tasks with `raw = true` bypass in
 
 mise documents three approaches:
 
-1. **fnox (recommended)** — a separate [@jdx](https://github.com/jdx) project: a full secret manager with remote storage (1Password, AWS Secrets Manager) and remote encryption (AWS KMS). Two ways in: the native **`[secrets.fnox]` + per-task `secrets`** integration (**experimental**, 2026.10.4 — see [Task-Scoped Secrets](task-configuration.md#task-scoped-secrets-experimental)), or wrapping commands with `fnox exec -- mise ...`. The `mise-env-fnox` plugin / `_.fnox-env` directive are deprecated. Since 2026.11.12 tasks may list keys from your **personal** fnox config, and global/system tasks may list secrets (see the task-scoped secrets restrictions).
+1. **fnox (recommended)** — a separate project by the author of mise: a full secret manager with remote storage (1Password, AWS Secrets Manager) and remote encryption (AWS KMS). Two ways in: the native **`[secrets.fnox]` + per-task `secrets`** integration (**experimental**, 2026.10.4 — see [Task-Scoped Secrets](task-configuration.md#task-scoped-secrets-experimental)), or wrapping commands with `fnox exec -- mise ...`. The `mise-env-fnox` plugin / `_.fnox-env` directive are deprecated. Since 2026.11.12 tasks may list keys from your **personal** fnox config, and global/system tasks may list secrets (see the task-scoped secrets restrictions).
 2. **SOPS (experimental)** — encrypt entire files, load via `env._.file`.
 3. **Direct age (experimental)** — encrypt individual env vars inline in `mise.toml`.
 
@@ -317,7 +316,7 @@ _.file = { path = ".env.json", redact = true }   # with redaction
 
 **Key resolution:** `MISE_SOPS_AGE_KEY` → `MISE_SOPS_AGE_KEY_FILE`/`sops.age_key_file` → `SOPS_AGE_KEY_FILE` → `SOPS_AGE_KEY` → `~/.config/mise/age.txt`.
 
-**Settings:** `sops.age_key`, `sops.age_key_file` (unset by default — `~/.config/mise/age.txt` is only the last step of the lookup chain), `sops.rops` (default `true`, native Rust impl), `sops.strict` (default `true`). `sops.age_recipients` is a **deprecated no-op** (warns 2026.10.5, removed 2027.10.5) — encrypt with `mise set --age-encrypt --age-recipient <r> KEY=value` instead.
+**Settings:** `sops.age_key`, `sops.age_key_file` (unset by default — `~/.config/mise/age.txt` is only the last step of the lookup chain), `sops.rops` (default `true`, native Rust impl), `sops.strict` (default `true`). `sops.age_recipients` is **deprecated and does nothing** (warns 2026.10.5, removed 2027.10.5) — encrypt with `mise set --age-encrypt --age-recipient <r> KEY=value` instead.
 
 > The external `sops` CLI has no TOML support. mise decrypts SOPS `.env.toml` only with the default `sops.rops = true` (the built-in engine, which supports **age only**). With `sops.rops = false` mise shells out to the `sops` CLI, which supports AWS KMS, GCP KMS, Azure Key Vault, Vault, and PGP — but encrypted TOML then fails. mise finds that CLI in the project's tools, then `PATH`, skipping mise shim and command-wrapper dirs (2026.10.20), so a shim alone doesn't count (`sops command not found` under `sops.strict`).
 

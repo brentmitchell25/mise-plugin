@@ -48,7 +48,7 @@ jobs = 8
 node = "24"
 ```
 
-It is trusted by path, never a default write target (use `--override` on `use`/`unuse`/`set`/`unset`/`settings set|add|unset`/`config get|set|explain`; conflicts with `--global`/`--path`), and **not loaded when `MISE_GLOBAL_CONFIG_FILE` is set**. Tools declared there resolve from the **global** `mise.lock` and are exempt from the project's `--locked` check. `mise config ls` shows a `Tier` column (`--json` adds `"override": true`); `mise doctor` labels these files. Unrelated to `MISE_OVERRIDE_CONFIG_FILENAMES`.
+It is trusted by path, never a default write target (use `--override` on `use`/`unuse`/`set`/`unset`/`settings set`/`settings add`/`settings unset`/`config get`/`config set`/`config explain`; conflicts with `--global`/`--path`), and **not loaded when `MISE_GLOBAL_CONFIG_FILE` is set**. Tools declared there resolve from the **global** `mise.lock` and are exempt from the project's `--locked` check. `mise config ls` shows a `Tier` column (`--json` adds `"override": true`); `mise doctor` labels these files. Unrelated to `MISE_OVERRIDE_CONFIG_FILENAMES`.
 
 **`conf.d` fragments (2026.8.7+)** work in project, global (`~/.config/mise/conf.d`), and system (`/etc/mise/conf.d`) directories. With `env_conf_d = true`, fragments named `*.<env>.toml` (plus `.local` variants) load only when that configuration environment is active, and each kind takes the same slot as the directory's other files of that kind (2026.12.4): `tools.local.toml` loads with `config.local.toml`, so it overrides `tools.toml`, `config.toml`, and `tools.development.toml` but not `tools.development.local.toml`. Without `env_conf_d`, every fragment loads alphabetically **before** the directory's own config, so `tools.toml` overrides `tools.local.toml`.
 
@@ -104,7 +104,7 @@ mise searches upward from cwd to root (stops at `MISE_CEILING_PATHS`). Merge beh
 **Useful commands:**
 ```bash
 mise cfg / mise config     # Show loaded files in precedence order (Tier column)
-mise config get|ls|set     # Read/write individual config keys (set --type infer|string|integer|float|bool|list|set)
+mise config get|ls|set     # Read/write individual config keys (--type: infer, string, integer, float, bool, list, or set)
 mise config explain [KEY] [-f FILE | -g | --system | --override] [-J]   # 2026.10.14: each key with its
                            # line + schema description; flags unknown ("did you mean") and deprecated
                            # keys; reads plain TOML, so it works on configs mise refuses to load
@@ -683,10 +683,8 @@ Recommended whenever a job resolves tool versions from configuration it doesn't 
 
 IDEs inherit the environment from their launch shell and do not reload mise config changes. Because arbitrary `[env]` vars only load when a shim is executed, activate **shims** in your login profile so GUI-launched editors see mise tools:
 
-```bash
-# ~/.zprofile / ~/.bash_profile (login, non-interactive)
-eval "$(mise activate zsh --shims)"
-```
+- **Bash/Zsh:** put the activation line that `mise activate --help` prints for your shell in `~/.bash_profile` or `~/.zprofile` (login, non-interactive), and add `--shims` to its `mise activate` command.
+- **Fish:**
 
 ```fish
 # ~/.config/fish/config.fish
@@ -728,9 +726,9 @@ Helix, Emacs, and Zed (through `mise-zed`) use the same `mise lsp` command. An o
 
 #### Shell Setup (`/shell-setup.html`)
 
-- **PowerShell:** `(&mise activate pwsh) | Out-String | Invoke-Expression` — cd updates only on PowerShell 7+; 5.1 updates at the next prompt (warning hidden with `$env:MISE_PWSH_CHPWD_WARNING=0`).
+- **PowerShell:** add the line `mise activate --help` prints to `$PROFILE` — cd updates only on PowerShell 7+; 5.1 updates at the next prompt (warning hidden with `$env:MISE_PWSH_CHPWD_WARNING=0`).
 - **Nushell:** in `env.nu`: `^mise activate nu | save ($nu.default-config-dir | path join mise.nu) --force`; in `config.nu`: `use ($nu.default-config-dir | path join mise.nu)`. Completions: `mise completion nu --install` (2026.10.20) writes `~/.config/nushell/completions/mise.nu` and prints the `source` line for `config.nu`.
-- **Xonsh:** `execx($(mise activate xonsh))`. **Elvish:** `var mise: = (ns [&])`, `eval (mise activate elvish | slurp) &ns=$mise: &on-end={|ns| set mise: = $ns }`, `mise:activate`.
+- **Xonsh, Elvish:** copy the snippet from `https://mise.jdx.dev/shell-setup.html`.
 - **Windows:** native mise can activate bash/zsh/fish inside Git Bash, MSYS2, and Cygwin; **cmd.exe can't be activated** — put the shims directory (`mise doctor --json` → `dirs.shims`) on the user `Path`. Shell aliases (`[shell_alias]`) work only in bash, zsh, and fish.
 
 > For Bash, edit the **first existing** of `~/.bash_profile`, `~/.bash_login`, `~/.profile` — creating a new `~/.bash_profile` can stop `~/.profile` from being read. On Linux the login profile is read at login, so logout/login is required after editing it. For a fixed SDK path an IDE can't re-resolve, point it at `mise which <bin>` / `mise where <tool>`. JetBrains' asdf-compat symlink works only if `~/.asdf` doesn't already exist.

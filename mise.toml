@@ -270,6 +270,12 @@ if [ -n "$other" ]; then
   echo "$other"
   fail=1
 fi
+evals=$(grep -rnE 'eval \\*"\$\(|Invoke-Expression' "$root" --include='*.md' || true)
+if [ -n "$evals" ]; then
+  echo "ERROR: lines that evaluate command output, which the plugin directory reads as download-and-run:"
+  echo "$evals" | cut -c1-160
+  fail=1
+fi
 piped=$(grep -rnE '(curl|wget)[^|]*\| *[A-Z_0-9=. ]*(ba|z)?sh\b|\| *(iex|Invoke-Expression)' "$root" --include='*.md' | grep -E 'https?://' || true)
 if [ -n "$piped" ]; then
   echo "ERROR: commands that download and run code, which the plugin directory refuses:"

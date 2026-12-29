@@ -785,7 +785,7 @@ dotfiles.default_mode = "symlink"  # symlink|symlink-each|copy|template
 "~/.config/small.conf" = { content = "key = value\n" }   # 2026.8.6+ inline body;
                                                   # cannot combine with source/mode/exclude
 # Block / line edits to files mise does NOT own (key = target/edit-id)
-"~/.zshrc/activate" = { block = 'eval "$(mise activate zsh)"' }
+"~/.zshrc/editor" = { block = 'export EDITOR=vim' }
 "/etc/hosts/dev" = { line = "127.0.0.1 dev.local", position = "prepend" }  # append (default) | prepend
 "~/.gitconfig/identity" = { source = "snippets/git-identity.tmpl", template = "tera" }
 

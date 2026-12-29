@@ -479,7 +479,7 @@ secrets = ["DEPLOY_KEY", "DATABASE_URL"]   # string or array; names ^[A-Za-z_][A
 run = "./deploy.sh"
 
 [tasks.migrate]
-env.PGPASSWORD = "{{ secrets.DB_PASSWORD }}"   # the reference IS the grant
+env.DB_PASSWORD = "{{ secrets.DB_PASSWORD }}"   # the reference IS the grant
 run = "./migrate.sh"
 ```
 

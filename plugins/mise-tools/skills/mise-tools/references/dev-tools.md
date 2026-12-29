@@ -917,13 +917,7 @@ Three activation methods:
 2. **Shims** (`mise activate --shims`) — tiny intercepting executables
 3. **Explicit** (`mise exec`, `mise run`, `mise en`)
 
-```bash
-# Shim mode (non-interactive shells — .bash_profile/.zprofile)
-eval "$(mise activate zsh --shims)"
-
-# PATH mode (interactive shells — .bashrc/.zshrc)
-eval "$(mise activate zsh)"
-```
+`mise activate --help` prints the line to add for each shell. Add it to your interactive startup file (`.bashrc`/`.zshrc`) for PATH mode. For shim mode, add the same line with `--shims` to your login profile (`.bash_profile`/`.zprofile`).
 
 **Best practice:** Use both — shims in your login profile for non-interactive/GUI processes, PATH activation in your rc file for interactive shells.
 
@@ -1023,7 +1017,7 @@ mise completion zsh > /usr/local/share/zsh/site-functions/_mise
 # fish
 mise completion fish > ~/.config/fish/completions/mise.fish
 # powershell
-mise completion powershell | Out-String | Invoke-Expression
+mise completion powershell   # prints the script; load it from $PROFILE
 # nushell (2026.10.20; `nu` also works)
 mise completion nushell --install   # then `source` the printed path in config.nu
 ```
