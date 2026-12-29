@@ -748,7 +748,7 @@ sudo mise bootstrap pull install --repo https://github.com/acme/fleet.git \
   --allowed-signers /etc/mise/allowed_signers --ref main -E server --interval 30m
 #   also: --mise-bin PATH, --user NAME, --self-update, --self-update-interval DUR (2026.12.2),
 #         --dir DIR (MISE_BOOTSTRAP_PULL_DIR), --no-service, -n/--dry-run
-sudo mise bootstrap pull install --self-update   # 2026.12.2: re-running UPDATES — only flags you pass change
+sudo mise bootstrap pull install --self-update   # 2026.12.2: re-running UPDATES — only flags you give change
 sudo mise bootstrap pull install --no-user --no-env --no-self-update   # negations (2026.12.2)
 mise bootstrap pull status [--json]          # no root needed; `last apply:` and `changes:` lines (2026.12.2)
 sudo mise bootstrap pull run [--force]       # apply now (--force retries after a failure)
@@ -759,7 +759,7 @@ sudo mise bootstrap pull uninstall [--purge]
 - **On failure** it exits 1, re-checks out the last good commit, and backs off (doubling, up to 1 day); a new commit is tried at once. Runs time out after 4h.
 - **Root-owned inputs:** the mise binary and every directory above it must be root-owned (`~/.local/bin/mise` fails); a local `--repo` path must be root's; private repos use root's git credentials.
 - **`--user <account>`** runs the user-level parts (brew/brew-cask, per-user defaults and login items, LaunchAgents, dotfiles, shell activation, repos, tools) as that account (sets `SUDO_USER`/`SUDO_UID`/`SUDO_GID`, `MISE_BOOTSTRAP_USER`, and puts a `sudo` wrapper first on PATH). **`--self-update`** runs `mise bootstrap --self-update` per applied commit (needs a release-binary mise, not Homebrew's) and installs the newest release `self_update.minimum_release_age` allows; it updates only the service's executable.
-- **Re-running `pull install` is an update (2026.12.2):** repo, ref, allowed signers, env, interval, mise binary, user, and self-update are kept unless you pass a flag; `--repo` and `--allowed-signers` are required only the first time (kept signers must still match the digest in `pull.toml`). Defaults (`main`, `30m`) apply only at first install; `--dry-run` prints `changed self_update: false -> true`-style lines.
+- **Re-running `pull install` is an update (2026.12.2):** repo, ref, allowed signers, env, interval, mise binary, user, and self-update are kept unless you give a flag; `--repo` and `--allowed-signers` are required only the first time (kept signers must still match the digest in `pull.toml`). Defaults (`main`, `30m`) apply only at first install; `--dry-run` prints `changed self_update: false -> true`-style lines.
 - **`--self-update-interval <DURATION>`** (2026.12.2; default `1d` once self-update is on, `0` = update mise only when applying a new commit or `run --force`): with no new commit the service still checks for a new release at that interval and re-applies the current commit with the new mise. A failed update fails the run and backs off.
 - On macOS the pinned mise and its directory chain are refused when an ACL entry lets a non-root user modify them (fix with `chmod -N`).
 - State lives in `/var/db/mise/bootstrap-pull` (macOS) or `/var/lib/mise/bootstrap-pull` (Linux): `pull.toml`, `state.json`, `last-applied.json`, `pull.log` (rotated at 4 MiB, root-only), `service.log` (macOS launchd capture, 2026.12.2), `checkout/`. `state.json` also records the last apply, mise versions, and the last release check.

@@ -175,10 +175,10 @@ Runs immediately after each tool is installed, before other tools in the same se
 ```toml
 [tools]
 node = { version = "22", postinstall = "corepack enable" }
-python = { version = "3.12", postinstall = "pip install pipx" }
+python = { version = "3.12", postinstall = "python --version" }
 
 # 2026.9.17: table form — run on EVERY `mise install` that selects the tool, even if already installed
-go = { version = "1.24", postinstall = { run = "go install golang.org/x/tools/gopls@latest", when = "always" } }
+go = { version = "1.24", postinstall = { run = "go version", when = "always" } }
 ```
 
 `when = "install"` (default, also the string form) runs only on a fresh install or repair; `when = "always"` re-runs on every explicit install (once per tool request; skipped on dry runs).

@@ -20,7 +20,7 @@ os = ["linux", "macos"]
 description = "PostgreSQL accepts connections"
 run = "pg_isready --quiet"
 
-# 2026.10.18: ordering — a check whose dependency didn't pass reports `blocked`
+# 2026.10.18: ordering — a check whose dependency failed reports `blocked`
 [doctor.checks."examplectl:auth"]
 run = "examplectl auth status"
 
@@ -40,7 +40,7 @@ mise doctor project --json
 | `run` | string | *required* | Diagnostic command. **Exit zero passes**; any other code fails. Tera-rendered (2026.10.17). |
 | `description` | string | the check name | Human-readable requirement. Tera-rendered. |
 | `hint` | string | — | Remediation shown on failure. **Never executed.** Tera-rendered. |
-| `depends` | string \| string[] | — | **2026.10.18.** Checks that must pass first; otherwise this one reports `blocked`. Unknown names or cycles are errors. |
+| `depends` | string \| string[] | — | **2026.10.18.** Checks that must succeed first; otherwise this one reports `blocked`. Unknown names or cycles are errors. |
 | `timeout` | duration | `10s` | Positive duration (`500ms`, `5s`) |
 | `dir` | string | the declaring config's root | Relative paths resolve from that root; `~/` and absolute used as given |
 | `shell` | string | mise's inline task shell | Includes the command flag, e.g. `"bash -c"`, `"pwsh -Command"` |

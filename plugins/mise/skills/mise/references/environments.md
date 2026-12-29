@@ -359,7 +359,7 @@ mise set --age-encrypt --prompt --age-recipient age1se1… --age-recipient age1�
 identity_files = ["~/.config/mise/age.txt", "~/.config/mise/se.txt"]
 ```
 
-**Encryption recipient defaults** (when `--age-encrypt` is used with no explicit recipients): public keys derived from identities in `~/.config/mise/age.txt`, plus keys inferred from SSH private keys with a matching `.pub`. If none are found, the command errors.
+**Encryption recipient defaults** (when `--age-encrypt` is used with no explicit recipients): public keys derived from identities in `~/.config/mise/age.txt`, plus the public halves of your SSH keys (a matching `.pub` must exist). If none are found, the command errors.
 
 **Settings:** `age.identity_files`, `age.key_file`, `age.ssh_identity_files`, `age.strict` (default `true` — no identity, no decryptable identity, or an invalid payload is a **hard failure** rather than a partially-resolved environment).
 

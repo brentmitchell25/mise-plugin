@@ -163,7 +163,7 @@ These apply to most requests. **Before you write or review config, a script, or 
 - Set `description` for discoverability
 - Use `sources`/`outputs` for freshness; add `cache = { enabled = true }` (experimental) to restore outputs and replay logs
 - Use `outputs = []` for lint/test/typecheck tasks that produce no files
-- Use `depends` for task ordering; structured `depends` to pass args/env; `optional = true` for globs that may match nothing
+- Use `depends` for task ordering; structured `depends` to give them args/env; `optional = true` for globs that may match nothing
 - Use `confirm` for destructive operations
 - Use `lock = "<resource>"` for tasks that share a database, simulator, or port across worktrees and parallel `mise run`s, instead of hand-rolled lockfiles or `flock`; `lock = true` serializes one task per repo
 - Tag tasks (`tags = ["lint"]`) and select them with `mise run --tag lint` instead of maintaining wildcard-name conventions or aggregate tasks; depend on them with `depends = [{ tag = "lint" }]` instead of listing every lint task
@@ -223,7 +223,7 @@ flag "-f --force" help="Skip confirmation"
 flag "--dry-run" help="Preview only"
 '''
 env = { DEPLOY_TIMESTAMP = "{{now()}}" }
-pass_through_env = ["DEPLOY_TOKEN"]
+pass_through_env = ["DEPLOY_REGION"]
 tools = { node = "22" }
 sources = ["dist/**/*"]
 timeout = "5m"
@@ -285,7 +285,7 @@ minimum_release_age = "7d"
 
 [tools]
 node = "22"
-python = { version = "3.12", postinstall = "pip install -r requirements.txt" }
+python = { version = "3.12", postinstall = "python --version" }
 "aqua:BurntSushi/ripgrep" = "latest"
 "npm:prettier" = "latest"
 

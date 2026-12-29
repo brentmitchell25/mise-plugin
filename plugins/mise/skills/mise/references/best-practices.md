@@ -69,7 +69,7 @@ Rules for tools and lockfiles, bootstrap and dotfiles, container images, and age
 - Assume `sources` freshness ignores gitignored files — it doesn't (only `mise watch` does)
 - Assume `interactive = true` lets other tasks keep running — it blocks them all
 - Expect a `confirm` prompt to work in a TTY-less agent shell or CI — pass `--yes`
-- Rely on `usage_*` leaking into nested tasks (invocation-local since 2026.7.6 — pass via `env=` or structured `depends`)
+- Rely on `usage_*` leaking into nested tasks (invocation-local since 2026.7.6 — set them via `env=` or structured `depends`)
 - Assume `--quiet` changes output style (it no longer does — use `--output`)
 - Use `MISE_RAW=1` without knowing it sets `MISE_JOBS=1`
 - Expect a **subtask** reached via `run = [{ task = "…" }]` to start its own `daemons` — declare the requirement on the task you actually invoke

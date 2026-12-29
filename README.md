@@ -231,7 +231,7 @@ Ask Claude: *"Set up mise.toml with node, python, and some CLI tools"*
 ```toml
 [tools]
 node = "22"
-python = { version = "3.12", postinstall = "pip install -r requirements.txt" }
+python = { version = "3.12", postinstall = "python --version" }
 "aqua:BurntSushi/ripgrep" = "latest"
 "npm:prettier" = "latest"
 "pypi:psf/black" = "latest"

@@ -86,7 +86,7 @@ Reusable and global input declarations live in `[task_config]`:
 [task_config]
 global_inputs = ["mise.toml", "@group:lockfiles"]
 global_env = ["CI", "NODE_ENV"]
-global_pass_through_env = ["GITHUB_TOKEN"]   # available under deny_env, NOT part of the key
+global_pass_through_env = ["CI_RUN_URL"]   # available under deny_env, NOT part of the key
 
 [task_config.input_groups]
 lockfiles = ["package-lock.json", "pnpm-lock.yaml"]
@@ -136,7 +136,7 @@ cache = { sandbox = true }    # turn it on for every eligible task in the repo
 
 Added **v2026.8.1** (docs: `https://mise.jdx.dev/tasks/remote-cache.html`). A composite store: reads local first, promotes remote hits, and commits locally **then** mirrors writes so a remote failure never loses a local hit. Requests are hardened, verified, and streamed. Requests **carrying credentials** require HTTPS outside loopback (`localhost`, `127.0.0.0/8`, `::1`); an unauthenticated HTTP endpoint is permitted with a warning. An unreachable server only warns and falls back to the local cache.
 
-**Server:** the reference implementation is **`mbx-cache`** (`cargo install --git https://github.com/jdx/mr-boxington-cache`). Since 2026.10.5 mise sends `mbx-cache-*` headers, which old `mise-cache` 0.1 servers reject.
+**Server:** the reference implementation is **`mbx-cache`** (`https://github.com/jdx/mr-boxington-cache`). Since 2026.10.5 mise sends `mbx-cache-*` headers, which old `mise-cache` 0.1 servers reject.
 
 > 🔴 **The action description is uploaded verbatim** — task `env` values, `cache.env`/`global_env` values, `vars`, and `command_inputs` text. `redact`/`redactions` do **not** apply to it. Never put secrets in those; use `pass_through_env` (secret values themselves are kept out of remote cache keys since 2026.10.5).
 
@@ -147,7 +147,7 @@ Added **v2026.8.1** (docs: `https://mise.jdx.dev/tasks/remote-cache.html`). A co
 | `task.cache.remote_url` | `MISE_TASK_CACHE_REMOTE_URL` | Endpoint |
 | `task.cache.remote_namespace` | `MISE_TASK_CACHE_REMOTE_NAMESPACE` | **Required when `remote_url` is set**; opaque org/repo namespace isolating entries |
 | `task.cache.remote_mode` | `MISE_TASK_CACHE_REMOTE_MODE` | `read-write` (default), `read-only`, `write-only` |
-| `task.cache.remote_token` | `MISE_TASK_CACHE_REMOTE_TOKEN` | `Authorization: Bearer`. **Global-config only.** |
+| `task.cache.remote_token` | `MISE_TASK_CACHE_REMOTE_TOKEN` | Sent as a bearer token. **Global-config only.** |
 | `task.cache.remote_token_file` | `MISE_TASK_CACHE_REMOTE_TOKEN_FILE` | Re-read before each request (rotating creds, K8s projected SA tokens). **Global-config only.** |
 | `task.cache.remote_oidc_audience` | `MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE` | GitHub Actions OIDC. **Global-config only.** |
 | `task.cache.audit_report` | `MISE_TASK_CACHE_AUDIT_REPORT` | **2026.8.6+.** JSON Lines file capturing *every* undeclared read/write (`{"task","kind","path"}`). Console still caps at 20 paths/task. Truncated once per invocation, appended by later audited tasks. |

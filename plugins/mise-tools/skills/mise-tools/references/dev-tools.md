@@ -898,7 +898,7 @@ bin = "python"
 chmod +x ./bin/py && ./bin/py --version
 ```
 
-Fields sit at the **top level** — a stub is a tool declaration, not a whole `mise.toml`, so do **not** wrap them in `[tools]`. `tool`, `version` (default `latest`), `bin` (default the stub filename), `os`, and `install_env` control the stub; other keys pass to the selected backend. Omitting `tool` makes a top-level or platform-specific `url` select the HTTP backend; otherwise the **filename** is used as the tool name. A stub requires `mise` on PATH unless generated with the optional bootstrap wrapper (`--bootstrap`). A Windows `.cmd` launcher is generated beside it, and executed stubs are tracked in `~/.local/state/mise/tracked-stubs` so `mise prune` keeps their versions.
+Fields sit at the **top level** — a stub is a tool declaration, not a whole `mise.toml`, so do **not** wrap them in `[tools]`. `tool`, `version` (default `latest`), `bin` (default the stub filename), `os`, and `install_env` control the stub; other keys go to the selected backend. Omitting `tool` makes a top-level or platform-specific `url` select the HTTP backend; otherwise the **filename** is used as the tool name. A stub requires `mise` on PATH unless generated with the optional bootstrap wrapper (`--bootstrap`). A Windows `.cmd` launcher is generated beside it, and executed stubs are tracked in `~/.local/state/mise/tracked-stubs` so `mise prune` keeps their versions.
 
 > 🔴 **Stub locking moved to `mise.lock` (2026.9.13, breaking).** An embedded `[lock]` section in a stub is now **ignored and removed**. `mise generate tool-stub ./bin/node --lock [--version 26]` writes lock data to the `mise.lock` of the **nearest project config above the stub** (it fails if there is none) and lists the stub under a top-level `tool-stubs = ["bin/node"]` array. The stub keeps its fuzzy request; `mise lock --bump` re-resolves stubs and prunes deleted ones. In locked mode a stub with no entry for the current platform is rejected.
 
@@ -1068,7 +1068,7 @@ mise completion zsh --tool hk --install    # manual setup without shell activati
 mise completion zsh --tool hk              # print without installing
 ```
 
-`--tool` accepts the command name (`hk`) or a backend identifier (`packslip:github.com/jdx/hk`); with `--install`, pass the executable name. Without `--tool`, `mise completion` generates completions for mise itself. mise writes the completion file but never edits your shell config, and preserves an existing file it did not create unless you pass `--force`.
+`--tool` accepts the command name (`hk`) or a backend identifier (`packslip:github.com/jdx/hk`); with `--install`, give the executable name. Without `--tool`, `mise completion` generates completions for mise itself. mise writes the completion file but never edits your shell config, and preserves an existing file it did not create unless you pass `--force`.
 
 **Man pages** declared as a static `man` resource are added to `MANPATH` while that tool version is active (in an activated shell and under `mise exec`/`run`/`env`). They live under `.mise-packslip/man` in the tool's installation; a tool installed with an older mise must be reinstalled once. Generated `exec` resources and pages derived only from a `cli-spec` are **not** installed automatically.
 

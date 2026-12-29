@@ -479,14 +479,14 @@ secrets = ["DEPLOY_KEY", "DATABASE_URL"]   # string or array; names ^[A-Za-z_][A
 run = "./deploy.sh"
 
 [tasks.migrate]
-env.PGURL = "postgres://app:{{ secrets.DB_PASSWORD }}@db/app"   # the reference IS the grant
+env.PGPASSWORD = "{{ secrets.DB_PASSWORD }}"   # the reference IS the grant
 run = "./migrate.sh"
 ```
 
 ```bash
 mise run --secrets STRIPE_KEY deploy        # one-off grant (flags BEFORE the task name)
 mise run --secrets-all deploy               # every fnox secret with env = true / "exec"
-mise x --secrets GH_TOKEN -- gh release list
+mise x --secrets STRIPE_KEY -- ./scripts/check.sh
 mise secrets ls [-J] [--no-header]          # KEY, ENV, FILE, SCOPES, TASKS, DESCRIPTION — never values
 ```
 

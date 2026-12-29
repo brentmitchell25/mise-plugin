@@ -249,7 +249,7 @@ gpg_verify = true           # Built-in OpenPGP verification (no external gpg bin
 slsa = true                 # SLSA provenance verification
 github_attestations = true  # GitHub Artifact Attestations
 provenance_api_failures_fatal = true  # Treat provenance API failures as install errors
-netrc = true                # Honor ~/.netrc for HTTP auth (netrc_file overrides path — absolute or
+netrc = true                # Honor the netrc file for HTTP auth (netrc_file overrides path — absolute or
                             # ~/ only since 2026.11.15; a relative path is ignored with a warning)
 minimum_release_age = "7d"  # built-in default is 24h when unset (every backend since
                             # 2026.10.15); "0s" disables
@@ -606,7 +606,8 @@ build-job:
       files: [mise.toml, mise.lock]
     paths: [.mise/installs/, .mise/cache/]
   before_script:
-    - apt-get update && apt-get install -y --no-install-recommends curl ca-certificates tar
+    # install curl, ca-certificates, and tar here, or use an image that has them
+    - ./bin/mise --version
   script:
     - ./bin/mise install --locked
     - ./bin/mise exec -- npm run build
@@ -655,13 +656,13 @@ mise x -- <cmd>
 - For reproducible jobs, set `MISE_VERSION=2026.10.25` for the installer. A pinned version bypasses the release-age delay.
 - On Windows the PowerShell installer (2026.10.15; PS 5.1+, no admin) installs `~\.local\bin\mise.exe` and `mise-shim.exe`, checks them against `SHASUMS256.txt`, and adds the folder to the user Path. It also runs from MSYS2 and Git Bash.
 
-Installer env vars: `MISE_VERSION`, `MISE_INSTALL_PATH`, `MISE_INSTALL_FROM_GITHUB=1` (default source is mise.jdx.dev with GitHub fallback since 2026.10.11; checksums always come from GitHub or are embedded), `MISE_INSTALL_MUSL=1`, `MISE_INSTALL_OS`, `MISE_INSTALL_ARCH`, `MISE_INSTALL_EXT` (`tar.zst`\|`tar.gz`), `MISE_INSTALL_HELP=0`; PowerShell also `MISE_INSTALL_MODIFY_PATH=0`, `MISE_INSTALL_SHIMS_PATH=1`. Install-and-activate endpoints: `https://mise.run/{zsh,bash,fish}`.
+Installer env vars: `MISE_VERSION`, `MISE_INSTALL_PATH`, `MISE_INSTALL_FROM_GITHUB=1` (default source is mise.jdx.dev with GitHub fallback since 2026.10.11; checksums always come from GitHub or are embedded), `MISE_INSTALL_MUSL=1`, `MISE_INSTALL_OS`, `MISE_INSTALL_ARCH`, `MISE_INSTALL_EXT` (`tar.zst`\|`tar.gz`), `MISE_INSTALL_HELP=0`; PowerShell also `MISE_INSTALL_MODIFY_PATH=0`, `MISE_INSTALL_SHIMS_PATH=1`. There are also install-and-activate variants for zsh, bash, and fish.
 
 > **The installer now waits 24h too (2026.9.17/9.18).** The install script picks the newest stable release **at least 24h old at run time**. Override with `MISE_SELF_UPDATE_MINIMUM_RELEASE_AGE` (→ `MISE_MINIMUM_RELEASE_AGE` → `24h`; integer + `s|m|h|d|w`, `0s` = immediate); `MISE_VERSION` pins and bypasses it.
 
 Or `mise generate install-script -l -w ./bin/mise` produces a self-contained `./bin/mise` you can commit, so jobs don't re-download mise (the old `mise generate bootstrap` spelling is a hidden alias until 2027.9.0). `-w` with no path writes `./bin/mise`; `--windows` also writes `<PATH>.cmd` (requires `--write`). `-l/--localize` sandboxes `MISE_DATA_DIR`/`MISE_CACHE_DIR` into a `.mise` directory in the project (`--localized-dir <DIR>` to change it); the localized wrapper trusts the project's config and ignores the user's global config, and needs `bash`, `curl`, CA certs, `tar`, and `sha256sum`/`shasum`. Without `--version`, the generated wrapper is pinned to the age-eligible release. The script honors `MISE_VERSION` and `MISE_INSTALL_PATH`.
 
-**packslip install (CI/Docker, 2026.10.x docs):** `packslip install github.com/jdx/mise --pin ps1_nlhmwtfeufglxv5myvwvronk7a [--version 2026.10.25]` (packslip ≥ 1.5.1; Linux x64/arm64, macOS arm64, Windows) installs mise with signer verification pinned to mise's repository.
+**packslip install (CI/Docker, 2026.10.x docs):** packslip ≥ 1.5.1 can install mise itself (Linux x64/arm64, macOS arm64, Windows) with signer verification pinned to mise's repository. mise's install page has the command and the pin.
 
 **Untrusted config in CI:**
 ```yaml
